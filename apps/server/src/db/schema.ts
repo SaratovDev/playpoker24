@@ -268,6 +268,7 @@ export const tournamentEntries = pgTable(
     stack: bigint('stack', { mode: 'number' }).notNull().default(0),
     status: text('status').notNull().default('registered'),
     place: integer('place'),
+    prize: bigint('prize', { mode: 'number' }).notNull().default(0),
     eliminatedAt: ts('eliminated_at'),
     registeredAt: ts('registered_at').notNull().defaultNow(),
   },

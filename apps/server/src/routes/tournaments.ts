@@ -423,6 +423,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: authenticate },
     async (request, reply) => {
       const params = parseBody(Params, request.params);
+      const { user } = getAuth(request);
       const db = await getDb();
 
       const [tournament] = await db
@@ -444,6 +445,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
           status: tournamentEntries.status,
           stack: tournamentEntries.stack,
           place: tournamentEntries.place,
+          prize: tournamentEntries.prize,
           reentries: tournamentEntries.reentries,
         })
         .from(tournamentEntries)
@@ -500,11 +502,14 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         rake,
         prizePool,
         prizes,
+        myPlace: entries.find((entry) => entry.userId === user.id)?.place ?? null,
+        myPrize: entries.find((entry) => entry.userId === user.id)?.prize ?? 0,
         players: entries.map((entry) => ({
           nickname: entry.nickname,
           status: entry.status,
           stack: entry.stack,
           place: entry.place,
+          prize: entry.prize,
           reentries: entry.reentries,
         })),
         tables: tables.map((table) => ({

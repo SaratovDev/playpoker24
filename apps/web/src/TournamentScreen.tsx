@@ -104,6 +104,23 @@ export function TournamentScreen({
             </div>
           </section>
 
+          {data.tournament.status === 'finished' && (
+            <section className="ultra-card tournament-result">
+              <p className="ultra-card-title">Турнир завершён</p>
+              {data.myPlace ? (
+                <>
+                  <p className="tournament-result-place">{data.myPlace} место</p>
+                  <p className="tournament-result-prize">
+                    {data.myPrize > 0
+                      ? `Приз ${formatChips(data.myPrize)} зачислен на баланс`
+                      : 'Призовое место не оплачивается'}
+                  </p>
+                </>
+              ) : (
+                <p className="tournament-result-prize">Вы не участвовали в этом турнире</p>
+              )}
+            </section>
+          )}
           <section className="kpi-grid">
             <article className="ultra-card kpi">
               <p className="ultra-card-title">В игре</p>

@@ -19,6 +19,7 @@ import type {
 } from '@club/engine';
 import { RAKE_CAP_BB, computeRake } from '@club/shared';
 import { currentLevel } from './tournament-clock';
+import { finishTournamentIfOver } from './tournament-lifecycle';
 import { getDb, type Db } from '../db/client';
 import { handEvents, handPlayers, hands, pokerTables, rakeEntries, tableSeats, tournamentEntries, users } from '../db/schema';
 import { inArray } from 'drizzle-orm';
@@ -912,6 +913,9 @@ export class TableRuntime {
             ),
           );
       }
+
+      // Остался один игрок — турнир закончен: места и призы.
+      await finishTournamentIfOver(db, this.table.tournamentId);
     }
 
     this.lastResult = {

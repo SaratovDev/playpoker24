@@ -8,7 +8,8 @@ import {
   tournaments,
 } from '../db/schema';
 import { broadcastTable } from '../realtime';
-import { currentLevel, startClock, type LevelSnapshot } from './tournament-clock';
+import { currentLevel, startClock, stopClock, type LevelSnapshot } from './tournament-clock';
+import { credit } from './wallet';
 
 /** Строка турнира из БД: только нужные поля. */
 export interface TournamentRow {
@@ -153,4 +154,96 @@ export async function startTournamentNow(
   }
 
   return { tables, level: currentLevel(tournament.id) };
+}
+
+export interface TournamentFinishResult {
+  finished: boolean;
+  places: Array<{ userId: string; place: number; prize: number }>;
+}
+
+/**
+ * Проверяет, закончился ли турнир: если в игре остался один игрок —
+ * фиксируем места, выплачиваем призы из призового фонда и закрываем турнир.
+ * Идемпотентна: повторный вызов на завершённом турнире ничего не делает.
+ */
+export async function finishTournamentIfOver(
+  db: Db,
+  tournamentId: string,
+): Promise<TournamentFinishResult | null> {
+  const [tournament] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament || tournament.status === 'finished') return null;
+
+  const entries = await db
+    .select()
+    .from(tournamentEntries)
+    .where(eq(tournamentEntries.tournamentId, tournamentId));
+
+  const alive = entries.filter(
+    (entry) => entry.status === 'playing' || entry.status === 'registered',
+  );
+
+  // Турнир окончен, когда в игре остался один игрок (или ни одного).
+  if (alive.length > 1) return null;
+
+  const winner = alive[0];
+  if (winner) {
+    await db
+      .update(tournamentEntries)
+      .set({ status: 'paid', place: 1 })
+      .where(eq(tournamentEntries.id, winner.id));
+  }
+
+  // Пересчитываем места и призы по фактическому фонду.
+  const fund = entries.length * tournament.buyin;
+  const rake = Math.floor((fund * tournament.rakePercent) / 100);
+  const prizePool = fund - rake;
+  const payout = (tournament.payoutStructure ?? []) as Array<{
+    place: number;
+    percent: number;
+  }>;
+
+  const fresh = await db
+    .select()
+    .from(tournamentEntries)
+    .where(eq(tournamentEntries.tournamentId, tournamentId));
+
+  const places: Array<{ userId: string; place: number; prize: number }> = [];
+
+  for (const entry of fresh) {
+    const place = entry.place ?? null;
+    if (place === null) continue;
+
+    const share = payout.find((row) => row.place === place);
+    const prize = share ? Math.floor((prizePool * share.percent) / 100) : 0;
+
+    await db
+      .update(tournamentEntries)
+      .set({ prize, status: entry.status === 'playing' ? 'paid' : entry.status })
+      .where(eq(tournamentEntries.id, entry.id));
+
+    if (prize > 0) {
+      await credit(db, {
+        userId: entry.userId,
+        amount: prize,
+        reason: 'tournament_prize',
+        note: `приз за ${place} место · «${tournament.name}»`,
+      });
+    }
+
+    places.push({ userId: entry.userId, place, prize });
+  }
+
+  await db
+    .update(tournaments)
+    .set({ status: 'finished' })
+    .where(eq(tournaments.id, tournamentId));
+
+  stopClock(tournamentId);
+
+  return { finished: true, places };
 }

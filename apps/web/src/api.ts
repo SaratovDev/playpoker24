@@ -236,6 +236,8 @@ export interface TournamentOverview {
   alive: number;
   total: number;
   averageStack: number;
+  myPlace: number | null;
+  myPrize: number;
   fund: number;
   rake: number;
   prizePool: number;
@@ -245,6 +247,7 @@ export interface TournamentOverview {
     status: string;
     stack: number;
     place: number | null;
+    prize: number;
     reentries: number;
   }>;
   tables: Array<{ id: string; name: string; seated: number; maxSeats: number }>;
