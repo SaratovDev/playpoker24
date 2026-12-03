@@ -61,6 +61,7 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
   const [editBuyin, setEditBuyin] = useState('');
   const [editStack, setEditStack] = useState('');
   const [editRake, setEditRake] = useState('');
+  const [editLevelMinutes, setEditLevelMinutes] = useState('10');
   const [editHidden, setEditHidden] = useState(false);
   const [players, setPlayers] = useState<AdminPlayerRow[] | null>(null);
   const [search, setSearch] = useState('');
@@ -202,6 +203,7 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
     setEditBuyin(String(row.buyin));
     setEditStack(String(row.startingStack));
     setEditRake(String(row.rakePercent));
+    setEditLevelMinutes(String(Math.round((row.levelSeconds ?? 600) / 60)));
     setEditHidden(false);
     setEditReason('');
     setNotice(null);
@@ -222,6 +224,7 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
               buyin: Number(editBuyin) || editing.buyin,
               startingStack: Number(editStack) || editing.startingStack,
               rakePercent: Number(editRake) || editing.rakePercent,
+              levelSeconds: (Number(editLevelMinutes) || 10) * 60,
             }
           : {}),
       });
@@ -562,6 +565,18 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
                     />
                   </label>
                   <label className="field">
+                    <span className="field-label">Длительность уровня, минуты</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="60"
+                      className="input"
+                      value={editLevelMinutes}
+                      onChange={(event) => setEditLevelMinutes(event.target.value)}
+                    />
+                  </label>
+
+<label className="field">
                     <span className="field-label">Рейк, %</span>
                     <input
                       type="number"

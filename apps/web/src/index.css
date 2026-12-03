@@ -4078,3 +4078,138 @@ input[type='range'] {
 .table-page.is-landscape .center-text {
   top: 57%;
 }
+
+/* ===================== �������� ������� ===================== */
+
+.tournament-page {
+  padding-bottom: 28px;
+}
+
+.tournament-hero {
+  margin-bottom: 12px;
+  background:
+    radial-gradient(120% 150% at 12% 0%, rgba(255, 152, 0, 0.16) 0%, transparent 60%),
+    var(--u-card);
+}
+
+.tournament-title {
+  margin: 0 0 14px;
+  font-size: 24px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+  color: var(--u-text);
+}
+
+.tournament-clock {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.clock-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.clock-label {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--u-muted);
+}
+
+.clock-value {
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #eef5f0;
+}
+
+.clock-value.is-break {
+  color: var(--u-orange);
+}
+
+.kpi-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--u-muted);
+}
+
+.prize-list,
+.tournament-players,
+.tournament-tables {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prize-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12px;
+}
+
+.prize-place {
+  color: #cfdcd5;
+}
+
+.prize-amount {
+  color: var(--u-green);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tournament-tables li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12px;
+}
+
+.tournament-players li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+}
+
+.player-name-cell {
+  color: #dfe6f5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-stack {
+  color: #6fc3e8;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.player-stack.is-out {
+  color: var(--u-muted);
+  font-weight: 500;
+}
+
+.tournament-footer {
+  margin-top: 14px;
+  text-align: center;
+}

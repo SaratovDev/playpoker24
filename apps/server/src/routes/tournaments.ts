@@ -7,7 +7,7 @@ import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
 import { credit, debit } from '../services/wallet';
-import { currentLevel, startClock, stopClock } from '../services/tournament-clock';
+import { currentLevel, hasClock, startClock, stopClock } from '../services/tournament-clock';
 import { broadcastTable } from '../realtime';
 import { users } from '../db/schema';
 
@@ -67,6 +67,39 @@ const StatusBody = z.object({
  * Пока это фундамент — создание, статусы и карточка в лобби. Регистрация,
  * столы и выплаты придут следующими этапами.
  */
+/** Часы в памяти; после рестарта поднимаем их с сохранённой точки. */
+function ensureClock(tournament: {
+  id: string;
+  status: string;
+  clockStartedAt: Date | null;
+  levelSeconds: number;
+  blindStructure: unknown;
+  rebuysAllowed: number;
+}): void {
+  if (hasClock(tournament.id)) return;
+  if (tournament.status !== 'running' || !tournament.clockStartedAt) return;
+
+  const levels = (tournament.blindStructure ?? []) as Array<{
+    level: number;
+    smallBlind: number;
+    bigBlind: number;
+    ante?: number;
+  }>;
+
+  startClock({
+    tournamentId: tournament.id,
+    startedAt: tournament.clockStartedAt.getTime(),
+    levelSeconds: tournament.levelSeconds,
+    levels: levels.map((level) => ({
+      level: level.level,
+      smallBlind: level.smallBlind,
+      bigBlind: level.bigBlind,
+      ante: level.ante ?? 0,
+    })),
+    breakAfterLevel: 6,
+    breakSeconds: 600,
+  });
+}
 export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   /** Анонсы для лобби. Доступно всем авторизованным. */
   app.get('/api/tournaments', { preHandler: authenticate }, async (request) => {
@@ -382,6 +415,105 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     },
   );
   /** Создать турнир. Только админ клуба. */
+  /** Полная картина турнира: уровень, участники, столы, призовой фонд. */
+  app.get(
+    '/api/tournaments/:tournamentId/overview',
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const params = parseBody(Params, request.params);
+      const db = await getDb();
+
+      const [tournament] = await db
+        .select()
+        .from(tournaments)
+        .where(eq(tournaments.id, params.tournamentId))
+        .limit(1);
+
+      if (!tournament) {
+        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+      }
+
+      ensureClock(tournament);
+
+      const entries = await db
+        .select({
+          userId: tournamentEntries.userId,
+          nickname: users.nickname,
+          status: tournamentEntries.status,
+          stack: tournamentEntries.stack,
+          place: tournamentEntries.place,
+          reentries: tournamentEntries.reentries,
+        })
+        .from(tournamentEntries)
+        .innerJoin(users, eq(tournamentEntries.userId, users.id))
+        .where(eq(tournamentEntries.tournamentId, params.tournamentId))
+        .orderBy(asc(tournamentEntries.registeredAt));
+
+      const tables = await db
+        .select({ id: pokerTables.id, name: pokerTables.name, maxSeats: pokerTables.maxSeats })
+        .from(pokerTables)
+        .where(eq(pokerTables.tournamentId, params.tournamentId))
+        .orderBy(asc(pokerTables.name));
+
+      const seats = await db
+        .select({ tableId: tableSeats.tableId })
+        .from(tableSeats)
+        .innerJoin(pokerTables, eq(tableSeats.tableId, pokerTables.id))
+        .where(eq(pokerTables.tournamentId, params.tournamentId));
+
+      const alive = entries.filter(
+        (entry) => entry.status === 'playing' || entry.status === 'registered',
+      );
+      const averageStack =
+        alive.length > 0
+          ? Math.round(alive.reduce((sum, entry) => sum + entry.stack, 0) / alive.length)
+          : 0;
+
+      const fund = entries.length * tournament.buyin;
+      const rake = Math.floor((fund * tournament.rakePercent) / 100);
+      const prizePool = fund - rake;
+      const payout = (tournament.payoutStructure ?? []) as Array<{ place: number; percent: number }>;
+      const prizes = payout
+        .map((row) => ({ place: row.place, amount: Math.floor((prizePool * row.percent) / 100) }))
+        .sort((a, b) => a.place - b.place);
+
+      return {
+        tournament: {
+          id: tournament.id,
+          name: tournament.name,
+          status: tournament.status,
+          buyin: tournament.buyin,
+          startingStack: tournament.startingStack,
+          levelSeconds: tournament.levelSeconds,
+          rebuysAllowed: tournament.rebuysAllowed,
+          rakePercent: tournament.rakePercent,
+          startsAt: tournament.startsAt,
+          maxEntries: tournament.maxEntries,
+        },
+        level: currentLevel(params.tournamentId),
+        alive: alive.length,
+        total: entries.length,
+        averageStack,
+        fund,
+        rake,
+        prizePool,
+        prizes,
+        players: entries.map((entry) => ({
+          nickname: entry.nickname,
+          status: entry.status,
+          stack: entry.stack,
+          place: entry.place,
+          reentries: entry.reentries,
+        })),
+        tables: tables.map((table) => ({
+          id: table.id,
+          name: table.name,
+          seated: seats.filter((seat) => seat.tableId === table.id).length,
+          maxSeats: table.maxSeats,
+        })),
+      };
+    },
+  );
   /** Запустить турнир: часы уровней и активация заявок. */
   app.post(
     '/api/admin/tournaments/:tournamentId/start',
@@ -422,7 +554,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
 
       await db
         .update(tournaments)
-        .set({ status: 'running' })
+        .set({ status: 'running', clockStartedAt: new Date() })
         .where(eq(tournaments.id, params.tournamentId));
 
       await db
@@ -465,6 +597,8 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       if (!tournament) {
         return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
       }
+
+      ensureClock(tournament);
 
       const entries = await db
         .select({ status: tournamentEntries.status, stack: tournamentEntries.stack })

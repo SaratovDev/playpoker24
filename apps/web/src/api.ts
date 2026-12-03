@@ -189,6 +189,7 @@ export interface AdminTournamentRow {
   startsAt: string | null;
   rebuysAllowed: number;
   rakePercent: number;
+  levelSeconds: number;
   maxEntries: number | null;
   entries: number;
 }
@@ -208,6 +209,45 @@ export interface TournamentState {
   total: number;
   averageStack: number;
   startingStack: number;
+}
+
+export interface TournamentOverview {
+  tournament: {
+    id: string;
+    name: string;
+    status: string;
+    buyin: number;
+    startingStack: number;
+    levelSeconds: number;
+    rebuysAllowed: number;
+    rakePercent: number;
+    startsAt: string | null;
+    maxEntries: number | null;
+  };
+  level: {
+    level: number;
+    smallBlind: number;
+    bigBlind: number;
+    ante: number;
+    onBreak: boolean;
+    secondsLeft: number;
+    finished: boolean;
+  } | null;
+  alive: number;
+  total: number;
+  averageStack: number;
+  fund: number;
+  rake: number;
+  prizePool: number;
+  prizes: Array<{ place: number; amount: number }>;
+  players: Array<{
+    nickname: string;
+    status: string;
+    stack: number;
+    place: number | null;
+    reentries: number;
+  }>;
+  tables: Array<{ id: string; name: string; seated: number; maxSeats: number }>;
 }
 
 export interface AuthConfig {
@@ -489,6 +529,9 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ role }),
     }),
+  /** Полная картина турнира для страницы турнира. */
+  getTournamentOverview: (tournamentId: string) =>
+    request<TournamentOverview>(`/api/tournaments/${tournamentId}/overview`),
   /** Состояние турнира: уровень, блайнды, остаток времени. */
   getTournamentState: (tournamentId: string) =>
     request<TournamentState>(`/api/tournaments/${tournamentId}/state`),

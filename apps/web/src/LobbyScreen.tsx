@@ -15,6 +15,7 @@ interface LobbyScreenProps {
   onEnter: (tableId: string) => void;
   onHistory: () => void;
   onAdmin: () => void;
+  onTournament: (tournamentId: string) => void;
   onLogout: () => void;
 }
 
@@ -100,6 +101,7 @@ export function LobbyScreen({
   onEnter,
   onHistory,
   onAdmin,
+  onTournament,
   onLogout,
 }: LobbyScreenProps): React.JSX.Element {
   const [tables, setTables] = useState<TableSummary[] | null>(null);
@@ -236,7 +238,11 @@ export function LobbyScreen({
           {tournaments.map((tournament) => (
             <article key={tournament.id} className="lobby-table tournament-teaser">
               <div className="lobby-table-row">
-                <button type="button" className="lobby-table-main" disabled>
+                <button
+                  type="button"
+                  className="lobby-table-main"
+                  onClick={() => onTournament(tournament.id)}
+                >
                   <span className="lobby-table-name">{tournament.name}</span>
                   <span className="lobby-table-meta">
                     {tournament.startingBb} ББ · уровни{' '}
