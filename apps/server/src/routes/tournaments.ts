@@ -6,6 +6,8 @@ import { tournamentEntries, tournaments } from '../db/schema';
 import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
+import { credit, debit } from '../services/wallet';
+import { users } from '../db/schema';
 
 const Level = z.object({
   level: z.number().int().min(1).max(60),
@@ -65,8 +67,9 @@ const StatusBody = z.object({
  */
 export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   /** Анонсы для лобби. Доступно всем авторизованным. */
-  app.get('/api/tournaments', { preHandler: authenticate }, async () => {
+  app.get('/api/tournaments', { preHandler: authenticate }, async (request) => {
     const db = await getDb();
+    const { user } = getAuth(request);
 
     const rows = await db
       .select({
@@ -87,6 +90,12 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       .where(and(inArray(tournaments.status, ['announced', 'registration', 'running']), eq(tournaments.hidden, false)))
       .orderBy(sql`${tournaments.startsAt} asc nulls last`);
 
+    const mine = await db
+      .select({ tournamentId: tournamentEntries.tournamentId })
+      .from(tournamentEntries)
+      .where(eq(tournamentEntries.userId, user.id));
+    const mineSet = new Set(mine.map((row) => row.tournamentId));
+
     return {
       tournaments: rows.map((row) => {
         const levels = (row.blindStructure ?? []) as Array<{ bigBlind?: number }>;
@@ -94,6 +103,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         return {
           ...row,
           startingBb: Math.round(row.startingStack / firstBigBlind),
+          registered: mineSet.has(row.id),
         };
       }),
     };
@@ -119,6 +129,160 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     return { entry: entry ?? null };
   });
 
+  /** Записаться на турнир: списание бай-ина с кошелька. */
+  app.post(
+    '/api/tournaments/:tournamentId/register',
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const params = parseBody(Params, request.params);
+      const { user } = getAuth(request);
+      const db = await getDb();
+
+      const [tournament] = await db
+        .select()
+        .from(tournaments)
+        .where(eq(tournaments.id, params.tournamentId))
+        .limit(1);
+
+      if (!tournament) {
+        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+      }
+      if (tournament.status !== 'registration') {
+        return reply.code(409).send({
+          error: 'registration_closed',
+          message: 'Регистрация на этот турнир закрыта',
+        });
+      }
+
+      const existing = await db
+        .select({ id: tournamentEntries.id })
+        .from(tournamentEntries)
+        .where(
+          and(
+            eq(tournamentEntries.tournamentId, params.tournamentId),
+            eq(tournamentEntries.userId, user.id),
+          ),
+        )
+        .limit(1);
+
+      if (existing.length > 0) {
+        return reply.code(409).send({ error: 'already_registered', message: 'Вы уже записаны' });
+      }
+
+      const [seats] = await db
+        .select({ value: count() })
+        .from(tournamentEntries)
+        .where(eq(tournamentEntries.tournamentId, params.tournamentId));
+
+      if (tournament.maxEntries !== null && Number(seats?.value ?? 0) >= tournament.maxEntries) {
+        return reply.code(409).send({ error: 'tournament_full', message: 'Мест больше нет' });
+      }
+
+      try {
+        await debit(db, {
+          userId: user.id,
+          amount: tournament.buyin,
+          reason: 'tournament_entry',
+          note: `вход в турнир «${tournament.name}»`,
+        });
+      } catch {
+        return reply.code(402).send({
+          error: 'insufficient_funds',
+          message: 'Недостаточно фишек для бай-ина',
+        });
+      }
+
+      await db.insert(tournamentEntries).values({
+        tournamentId: params.tournamentId,
+        userId: user.id,
+        stack: tournament.startingStack,
+        status: 'registered',
+      });
+
+      await writeAudit(db, {
+        actorId: user.id,
+        action: 'tournament.register',
+        targetType: 'tournament',
+        targetId: params.tournamentId,
+        payload: { buyin: tournament.buyin, name: tournament.name },
+        ip: request.ip,
+      });
+
+      return reply.code(201).send({ ok: true, buyin: tournament.buyin });
+    },
+  );
+
+  /** Отменить заявку и вернуть бай-ин, пока регистрация открыта. */
+  app.post(
+    '/api/tournaments/:tournamentId/unregister',
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const params = parseBody(Params, request.params);
+      const { user } = getAuth(request);
+      const db = await getDb();
+
+      const [tournament] = await db
+        .select()
+        .from(tournaments)
+        .where(eq(tournaments.id, params.tournamentId))
+        .limit(1);
+
+      if (!tournament || tournament.status !== 'registration') {
+        return reply.code(409).send({
+          error: 'registration_closed',
+          message: 'Отменить заявку можно только до старта',
+        });
+      }
+
+      const deleted = await db
+        .delete(tournamentEntries)
+        .where(
+          and(
+            eq(tournamentEntries.tournamentId, params.tournamentId),
+            eq(tournamentEntries.userId, user.id),
+          ),
+        )
+        .returning({ id: tournamentEntries.id });
+
+      if (deleted.length === 0) {
+        return reply.code(404).send({ error: 'not_registered', message: 'Заявки нет' });
+      }
+
+      await credit(db, {
+        userId: user.id,
+        amount: tournament.buyin,
+        reason: 'tournament_entry',
+        note: `возврат за турнир «${tournament.name}»`,
+      });
+
+      return { ok: true, refunded: tournament.buyin };
+    },
+  );
+
+  /** Список участников турнира. */
+  app.get(
+    '/api/tournaments/:tournamentId/players',
+    { preHandler: authenticate },
+    async (request) => {
+      const params = parseBody(Params, request.params);
+      const db = await getDb();
+
+      const rows = await db
+        .select({
+          userId: tournamentEntries.userId,
+          nickname: users.nickname,
+          status: tournamentEntries.status,
+          stack: tournamentEntries.stack,
+          registeredAt: tournamentEntries.registeredAt,
+        })
+        .from(tournamentEntries)
+        .innerJoin(users, eq(tournamentEntries.userId, users.id))
+        .where(eq(tournamentEntries.tournamentId, params.tournamentId))
+        .orderBy(asc(tournamentEntries.registeredAt));
+
+      return { players: rows };
+    },
+  );
   /** Создать турнир. Только админ клуба. */
   app.post('/api/admin/tournaments', { preHandler: requireAdmin }, async (request, reply) => {
     const body = parseBody(CreateTournament, request.body);

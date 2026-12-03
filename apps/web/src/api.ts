@@ -177,6 +177,7 @@ export interface TournamentSummary {
   lateRegUntilLevel: number;
   entries: number;
   startingBb: number;
+  registered: boolean;
 }
 
 export interface AdminTournamentRow {
@@ -461,6 +462,27 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ role }),
     }),
+  /** Регистрация на турнир: списание бай-ина. */
+  registerTournament: (tournamentId: string) =>
+    request<{ ok: boolean; buyin: number }>(`/api/tournaments/${tournamentId}/register`, {
+      method: 'POST',
+    }),
+
+  unregisterTournament: (tournamentId: string) =>
+    request<{ ok: boolean; refunded: number }>(`/api/tournaments/${tournamentId}/unregister`, {
+      method: 'POST',
+    }),
+
+  getTournamentPlayers: (tournamentId: string) =>
+    request<{
+      players: Array<{
+        userId: string;
+        nickname: string;
+        status: string;
+        stack: number;
+        registeredAt: string;
+      }>;
+    }>(`/api/tournaments/${tournamentId}/players`),
   /** Анонсы турниров для лобби. */
   getTournaments: () => request<{ tournaments: TournamentSummary[] }>('/api/tournaments'),
   /** История рук: список и разбор одной руки. */

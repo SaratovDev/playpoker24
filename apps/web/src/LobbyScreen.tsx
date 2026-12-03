@@ -136,6 +136,22 @@ export function LobbyScreen({
 
   const groups = useMemo(() => groupTables(tables ?? []), [tables]);
 
+  async function toggleRegistration(tournament: TournamentSummary): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      if (tournament.registered) {
+        await api.unregisterTournament(tournament.id);
+      } else {
+        await api.registerTournament(tournament.id);
+      }
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось изменить заявку');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function sit(table: TableSummary): Promise<void> {
     setBusy(true);
     setError(null);
@@ -228,9 +244,20 @@ export function LobbyScreen({
                     {tournament.rebuysAllowed} · рейк {tournament.rakePercent}%
                   </span>
                 </button>
-                <span className="lobby-sit is-locked">
-                  {tournament.status === 'announced' ? 'Скоро' : 'Регистрация'}
-                </span>
+                {tournament.status === 'registration' ? (
+                  <button
+                    type="button"
+                    className={tournament.registered ? 'lobby-sit is-here' : 'lobby-sit'}
+                    onClick={() => void toggleRegistration(tournament)}
+                    disabled={busy}
+                  >
+                    {tournament.registered ? 'Отменить' : 'Записаться'}
+                  </button>
+                ) : (
+                  <span className="lobby-sit is-locked">
+                    {tournament.status === 'announced' ? 'Скоро' : 'Идёт'}
+                  </span>
+                )}
               </div>
               <div className="lobby-table-body">
                 <p className="lobby-buyin">
@@ -244,6 +271,7 @@ export function LobbyScreen({
                         minute: '2-digit',
                       })
                     : 'дата уточняется'}
+                  {tournament.registered ? ' · вы записаны' : ''}
                 </p>
               </div>
             </article>
