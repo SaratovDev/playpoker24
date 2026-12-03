@@ -92,7 +92,7 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
   const [createMinutes, setCreateMinutes] = useState('5');
   const [createRebuys, setCreateRebuys] = useState('1');
   const [createRake, setCreateRake] = useState('20');
-  const [createStatus, setCreateStatus] = useState('announced');
+  const [createStatus, setCreateStatus] = useState('registration');
   const [createStartsAt, setCreateStartsAt] = useState('');
   const [createMax, setCreateMax] = useState('');
   const [players, setPlayers] = useState<AdminPlayerRow[] | null>(null);

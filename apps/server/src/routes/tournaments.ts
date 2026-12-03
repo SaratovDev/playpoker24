@@ -460,17 +460,34 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .orderBy(asc(pokerTables.name));
 
       const seats = await db
-        .select({ tableId: tableSeats.tableId })
+        .select({
+          tableId: tableSeats.tableId,
+          userId: tableSeats.userId,
+          stack: tableSeats.stack,
+        })
         .from(tableSeats)
         .innerJoin(pokerTables, eq(tableSeats.tableId, pokerTables.id))
         .where(eq(pokerTables.tournamentId, params.tournamentId));
+
+      // Стек в заявке — стартовый; текущий живёт за столом.
+      const liveStacks = new Map<string, number>();
+      for (const seat of seats) {
+        if (seat.userId) liveStacks.set(seat.userId, seat.stack);
+      }
+
+      const stackOf = (userId: string, fallback: number): number => liveStacks.get(userId) ?? fallback;
 
       const alive = entries.filter(
         (entry) => entry.status === 'playing' || entry.status === 'registered',
       );
       const averageStack =
         alive.length > 0
-          ? Math.round(alive.reduce((sum, entry) => sum + entry.stack, 0) / alive.length)
+          ? Math.round(
+              alive.reduce(
+                (sum, entry) => sum + stackOf(entry.userId, entry.stack),
+                0,
+              ) / alive.length,
+            )
           : 0;
 
       const fund = entries.length * tournament.buyin;
@@ -507,7 +524,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         players: entries.map((entry) => ({
           nickname: entry.nickname,
           status: entry.status,
-          stack: entry.stack,
+          stack: stackOf(entry.userId, entry.stack),
           place: entry.place,
           prize: entry.prize,
           reentries: entry.reentries,
@@ -537,6 +554,19 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
 
       if (!tournament) {
         return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+      }
+
+      const entryRows = await db
+        .select({ value: count() })
+        .from(tournamentEntries)
+        .where(eq(tournamentEntries.tournamentId, params.tournamentId));
+      const entryCount = Number(entryRows[0]?.value ?? 0);
+
+      if (entryCount === 0) {
+        return reply.code(409).send({
+          error: 'no_players',
+          message: 'Некого рассаживать: нет записавшихся',
+        });
       }
 
       // Общий запуск: рассадка, часы, статусы и рассылка столам.
@@ -575,7 +605,9 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       );
       const averageStack =
         alive.length > 0
-          ? Math.round(alive.reduce((sum, entry) => sum + entry.stack, 0) / alive.length)
+          ? Math.round(
+              alive.reduce((sum, entry) => sum + entry.stack, 0) / alive.length,
+            )
           : 0;
 
       return {

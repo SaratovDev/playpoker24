@@ -136,6 +136,22 @@ export function LobbyScreen({
     return () => window.clearInterval(timer);
   }, [load]);
 
+  // Турнир стартовал, пока игрок в лобби — открываем его стол автоматически
+  // (один раз за сессию на турнир, чтобы не выдёргивать из лобби повторно).
+  useEffect(() => {
+    const running = new Set(
+      tournaments.filter((entry) => entry.status === 'running').map((entry) => entry.id),
+    );
+    const seat = myTables.find(
+      (entry) => entry.tournamentId && running.has(entry.tournamentId),
+    );
+    if (!seat) return;
+
+    const key = `tournament-auto-open:${seat.tournamentId}`;
+    if (window.sessionStorage.getItem(key)) return;
+    window.sessionStorage.setItem(key, '1');
+    onEnter(seat.tableId);
+  }, [myTables, tournaments, onEnter]);
   const groups = useMemo(() => groupTables(tables ?? []), [tables]);
 
   async function toggleRegistration(tournament: TournamentSummary): Promise<void> {

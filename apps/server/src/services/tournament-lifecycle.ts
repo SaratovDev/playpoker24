@@ -9,6 +9,7 @@ import {
 } from '../db/schema';
 import { broadcastTable } from '../realtime';
 import { currentLevel, startClock, stopClock, type LevelSnapshot } from './tournament-clock';
+import { TableRuntime } from './table';
 import { credit } from './wallet';
 
 /** Строка турнира из БД: только нужные поля. */
@@ -99,6 +100,10 @@ export async function prepareTables(
         })
         .onConflictDoNothing();
     }
+
+    // Сбрасываем кеш стола: он мог быть загружен до рассадки,
+    // и тогда живые руки не видели игроков.
+    TableRuntime.forget(table.id);
   }
 
   return created;

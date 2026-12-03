@@ -56,12 +56,17 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     // Места считаем по всем открытым столам, включая турнирные:
     // иначе игрок не увидит кнопку «Вернуться» за турнирный стол.
     const allOpen = await db
-      .select({ id: pokerTables.id, name: pokerTables.name })
+      .select({
+        id: pokerTables.id,
+        name: pokerTables.name,
+        kind: pokerTables.kind,
+        tournamentId: pokerTables.tournamentId,
+      })
       .from(pokerTables)
       .where(eq(pokerTables.status, 'open'))
       .limit(500);
     const openIds = new Set(allOpen.map((row) => row.id));
-    const openNames = new Map(allOpen.map((row) => [row.id, row.name]));
+    const openTables = new Map(allOpen.map((row) => [row.id, row]));
 
     // Игрок может сидеть за несколькими столами одновременно.
     const mySeats = seats.filter(
@@ -74,6 +79,8 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
       name: string;
       stack: number;
       sittingOut: boolean;
+      kind: string;
+      tournamentId: string | null;
     }> = [];
 
     for (const seat of mySeats) {
@@ -93,7 +100,9 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
       if (leaving) continue;
       myTables.push({
         tableId: seat.tableId,
-        name: table?.name ?? openNames.get(seat.tableId) ?? 'Стол',
+        name: table?.name ?? openTables.get(seat.tableId)?.name ?? 'Стол',
+        kind: openTables.get(seat.tableId)?.kind ?? 'cash',
+        tournamentId: openTables.get(seat.tableId)?.tournamentId ?? null,
         stack: seat.stack,
         sittingOut,
       });

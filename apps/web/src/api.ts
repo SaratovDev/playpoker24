@@ -284,6 +284,8 @@ export interface MyTableSummary {
   name: string;
   stack: number;
   sittingOut: boolean;
+  kind: string;
+  tournamentId: string | null;
 }
 
 export interface TableSummary {

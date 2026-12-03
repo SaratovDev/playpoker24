@@ -25,7 +25,7 @@ const ACTIONS_PER_WINDOW = 12;
 let io: Server | undefined;
 let turnMs = 30_000;
 
-const turnTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number }>();
+const turnTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number; actor: string }>();
 const budgets = new WeakMap<Socket, { count: number; resetAt: number }>();
 
 /** Таймеры ботов: один на стол, чтобы бот не ходил дважды. */
@@ -78,15 +78,25 @@ function consumeActionBudget(socket: Socket): boolean {
 
 /** Таймер хода: если игрок молчит, сервер играет за него пас. */
 function scheduleTurnTimer(tableId: string, runtime: TableRuntime): number | null {
-  const existing = turnTimers.get(tableId);
-  if (existing) {
-    clearTimeout(existing.handle);
-    turnTimers.delete(tableId);
+  if (!runtime.isHandInProgress) {
+    const current = turnTimers.get(tableId);
+    if (current) {
+      clearTimeout(current.handle);
+      turnTimers.delete(tableId);
+    }
+    return null;
   }
 
-  if (!runtime.isHandInProgress) return null;
   const actor = runtime.currentActor;
   if (!actor) return null;
+
+  // Таймер не перезапускаем, если ход у того же игрока: иначе частая
+  // рассылка (например, поддержание турнирных столов) бесконечно
+  // отодвигала автопас, и офлайн-игрок никогда не получал фолд.
+  const existing = turnTimers.get(tableId);
+  if (existing && existing.actor === actor) return existing.deadline;
+
+  if (existing) clearTimeout(existing.handle);
 
   const deadline = Date.now() + turnMs;
   const handle = setTimeout(() => {
@@ -94,7 +104,7 @@ function scheduleTurnTimer(tableId: string, runtime: TableRuntime): number | nul
   }, turnMs);
   handle.unref?.();
 
-  turnTimers.set(tableId, { handle, deadline });
+  turnTimers.set(tableId, { handle, deadline, actor });
   return deadline;
 }
 
