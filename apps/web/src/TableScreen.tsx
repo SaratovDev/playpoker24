@@ -4,6 +4,7 @@ import {
   type ClientTableView,
   type PublicUser,
   type SeatView,
+  type TournamentState,
   type TableStatePayload,
 } from './api';
 import { formatChips } from './format';
@@ -205,6 +206,7 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
   const seatSittingOut = mySeat?.isSittingOut ?? false;
   const isLandscape = view?.table.maxSeats === 9;
   const [portrait, setPortrait] = useState(false);
+  const [tournamentState, setTournamentState] = useState<TournamentState | null>(null);
   const seatedCount = view?.seats.filter((seat) => seat.userId !== null).length ?? 0;
   const bigBlind = view?.table.bigBlind ?? 10;
 
@@ -219,6 +221,27 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
   const actorNickname =
     view?.seats.find((seat) => seat.userId === view.actor)?.nickname ?? '—';
 
+  useEffect(() => {
+    const tournamentId = view?.table.tournamentId ?? null;
+    if (!tournamentId) return;
+
+    let cancelled = false;
+    const load = async (): Promise<void> => {
+      try {
+        const state = await api.getTournamentState(tournamentId);
+        if (!cancelled) setTournamentState(state);
+      } catch {
+        // Часы ещё не запущены или турнир не идёт.
+      }
+    };
+
+    void load();
+    const timer = window.setInterval(() => void load(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [view?.table.tournamentId]);
   useEffect(() => {
     if (!isLandscape) return;
 
@@ -427,10 +450,21 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
       <header className="table-top">
         <div className="table-meta">
           <span className="table-name">{view?.table.name ?? 'Стол'}</span>
-          <span className="table-blinds">
-            {view ? `${view.table.smallBlind}/${view.table.bigBlind}` : ''} · {seatedCount}/
-            {view?.table.maxSeats ?? 6}
-          </span>
+          {tournamentState?.level ? (
+            <span className="table-blinds">
+              LVL {tournamentState.level.level} ·{' '}
+              {view?.handBlinds?.smallBlind ?? tournamentState.level.smallBlind}/
+              {view?.handBlinds?.bigBlind ?? tournamentState.level.bigBlind} ·{' '}
+              {tournamentState.level.onBreak
+                ? `перерыв ${Math.floor(tournamentState.level.secondsLeft / 60)}:${String(tournamentState.level.secondsLeft % 60).padStart(2, '0')}`
+                : `${Math.floor(tournamentState.level.secondsLeft / 60)}:${String(tournamentState.level.secondsLeft % 60).padStart(2, '0')} · в игре ${tournamentState.alive}`}
+            </span>
+          ) : (
+            <span className="table-blinds">
+              {view ? `${view.table.smallBlind}/${view.table.bigBlind}` : ''} · {seatedCount}/
+              {view?.table.maxSeats ?? 6}
+            </span>
+          )}
         </div>
         <div className="table-top-actions">
           {mySeat && (

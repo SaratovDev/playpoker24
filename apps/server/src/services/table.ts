@@ -18,8 +18,10 @@ import type {
   TurnIntent,
 } from '@club/engine';
 import { RAKE_CAP_BB, computeRake } from '@club/shared';
+import { currentLevel } from './tournament-clock';
 import { getDb, type Db } from '../db/client';
-import { handEvents, handPlayers, hands, pokerTables, rakeEntries, tableSeats, users } from '../db/schema';
+import { handEvents, handPlayers, hands, pokerTables, rakeEntries, tableSeats, tournamentEntries, users } from '../db/schema';
+import { inArray } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { shuffledDeck } from './random';
 import { ensureBots } from './bots';
@@ -48,6 +50,8 @@ export interface TableRow {
   maxBuyin: number;
   maxSeats: number;
   status: string;
+  kind: string;
+  tournamentId: string | null;
 }
 
 export interface SeatedPlayer {
@@ -74,13 +78,19 @@ export interface HandResult {
 
 const runtimes = new Map<string, TableRuntime>();
 
-function buildConfig(table: TableRow): SessionConfig {
+function buildConfig(table: TableRow, blinds?: { smallBlind: number; bigBlind: number }): SessionConfig {
   return {
     tableVariant: 'texas-holdem',
     bettingStructure: 'no-limit',
     maxSeats: table.maxSeats as 2 | 6 | 9,
     startingStack: table.maxBuyin,
-    blindSchedule: [{ level: 1, smallBlind: table.smallBlind, bigBlind: table.bigBlind }],
+    blindSchedule: [
+      {
+        level: 1,
+        smallBlind: blinds?.smallBlind ?? table.smallBlind,
+        bigBlind: blinds?.bigBlind ?? table.bigBlind,
+      },
+    ],
     personaPolicy: { defaultStyle: 'balanced' },
     ruleSet: {
       streets: ['preflop', 'flop', 'turn', 'river', 'showdown'],
@@ -634,7 +644,17 @@ export class TableRuntime {
     }));
 
     this.handNumber += 1;
-    const config = buildConfig(this.table);
+
+    // Турнирный стол берёт блайнды текущего уровня; кэш — свои.
+    const tournamentBlinds = this.table.tournamentId
+      ? currentLevel(this.table.tournamentId)
+      : null;
+    const config = buildConfig(
+      this.table,
+      tournamentBlinds && !tournamentBlinds.finished
+        ? { smallBlind: tournamentBlinds.smallBlind, bigBlind: tournamentBlinds.bigBlind }
+        : undefined,
+    );
 
     // Раздача холд-карт: движок сам этого не делает в живом состоянии.
     const bootstrapped = bootstrapSession(config, seats, { deck: shuffledDeck() });
@@ -863,6 +883,34 @@ export class TableRuntime {
       await db.insert(handPlayers).values(participantRows).onConflictDoNothing();
     }
 
+    // Турнир: выбывшие получают место и выходят из игры.
+    if (this.table.kind === 'tournament' && this.table.tournamentId) {
+      const alive = await db
+        .select({ userId: tournamentEntries.userId, status: tournamentEntries.status })
+        .from(tournamentEntries)
+        .where(
+          inArray(tournamentEntries.status, ['registered', 'playing']),
+        );
+
+      const busted = this.players.filter((player) => !player.isBot && player.stack === 0);
+      for (const player of busted) {
+        const aliveAfter = alive.filter((row) => row.userId !== player.userId).length;
+        await db
+          .update(tournamentEntries)
+          .set({
+            status: 'eliminated',
+            place: aliveAfter + 1,
+            eliminatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(tournamentEntries.tournamentId, this.table.tournamentId),
+              eq(tournamentEntries.userId, player.userId),
+            ),
+          );
+      }
+    }
+
     this.lastResult = {
       handId,
       handNumber: this.handNumber,
@@ -1064,6 +1112,12 @@ export class TableRuntime {
       table: base.table,
       seats,
       dealerSeat: engineView?.dealerButton ?? null,
+      handBlinds: snapshot?.hand.blinds
+        ? {
+            smallBlind: snapshot.hand.blinds.smallBlind?.amount ?? this.table.smallBlind,
+            bigBlind: snapshot.hand.blinds.bigBlind?.amount ?? this.table.bigBlind,
+          }
+        : null,
       smallBlindPlayerId: blinds?.smallBlind?.playerId ?? null,
       bigBlindPlayerId: blinds?.bigBlind?.playerId ?? null,
       stage: base.stage,
@@ -1109,6 +1163,8 @@ export interface ClientTableView {
   table: TableRow;
   seats: SeatView[];
   dealerSeat: number | null;
+  /** Блайнды текущей руки: на турнире они меняются по уровням. */
+  handBlinds: { smallBlind: number; bigBlind: number } | null;
   smallBlindPlayerId: string | null;
   bigBlindPlayerId: string | null;
   stage: string | null;

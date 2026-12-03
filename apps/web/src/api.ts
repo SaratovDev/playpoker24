@@ -193,6 +193,23 @@ export interface AdminTournamentRow {
   entries: number;
 }
 
+export interface TournamentState {
+  status: string;
+  level: {
+    level: number;
+    smallBlind: number;
+    bigBlind: number;
+    ante: number;
+    onBreak: boolean;
+    secondsLeft: number;
+    finished: boolean;
+  } | null;
+  alive: number;
+  total: number;
+  averageStack: number;
+  startingStack: number;
+}
+
 export interface AuthConfig {
   registrationMode: 'invite' | 'open';
   consentVersion: string;
@@ -249,7 +266,15 @@ export interface SeatView {
 }
 
 export interface ClientTableView {
-  table: { id: string; name: string; smallBlind: number; bigBlind: number; maxSeats: number };
+  table: {
+    id: string;
+    name: string;
+    smallBlind: number;
+    bigBlind: number;
+    maxSeats: number;
+    kind: string;
+    tournamentId: string | null;
+  };
   seats: SeatView[];
   dealerSeat: number | null;
   smallBlindPlayerId: string | null;
@@ -264,6 +289,8 @@ export interface ClientTableView {
   holeCards: readonly string[] | null;
   revealed: Record<string, readonly string[]>;
   handRanks: Record<string, { rankClass: string; bestFive: readonly string[] }>;
+  /** Блайнды текущей руки. */
+  handBlinds: { smallBlind: number; bigBlind: number } | null;
   /** Карты соперников: приходят только супер-админу в режиме бога. */
   godCards: Record<string, readonly string[]>;
   actor: string | null;
@@ -462,6 +489,15 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ role }),
     }),
+  /** Состояние турнира: уровень, блайнды, остаток времени. */
+  getTournamentState: (tournamentId: string) =>
+    request<TournamentState>(`/api/tournaments/${tournamentId}/state`),
+
+  reentryTournament: (tournamentId: string) =>
+    request<{ ok: boolean; reentries: number; stack: number }>(
+      `/api/tournaments/${tournamentId}/reentry`,
+      { method: 'POST' },
+    ),
   /** Регистрация на турнир: списание бай-ина. */
   registerTournament: (tournamentId: string) =>
     request<{ ok: boolean; buyin: number }>(`/api/tournaments/${tournamentId}/register`, {

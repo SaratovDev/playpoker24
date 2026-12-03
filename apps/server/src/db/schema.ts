@@ -266,6 +266,8 @@ export const tournamentEntries = pgTable(
     addons: integer('addons').notNull().default(0),
     stack: bigint('stack', { mode: 'number' }).notNull().default(0),
     status: text('status').notNull().default('registered'),
+    place: integer('place'),
+    eliminatedAt: ts('eliminated_at'),
     registeredAt: ts('registered_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('tournament_entries_user_idx').on(t.tournamentId, t.userId)],

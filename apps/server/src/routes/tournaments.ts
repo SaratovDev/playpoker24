@@ -7,6 +7,8 @@ import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
 import { credit, debit } from '../services/wallet';
+import { currentLevel, startClock, stopClock } from '../services/tournament-clock';
+import { broadcastTable } from '../realtime';
 import { users } from '../db/schema';
 
 const Level = z.object({
@@ -380,6 +382,214 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     },
   );
   /** Создать турнир. Только админ клуба. */
+  /** Запустить турнир: часы уровней и активация заявок. */
+  app.post(
+    '/api/admin/tournaments/:tournamentId/start',
+    { preHandler: requireAdmin },
+    async (request, reply) => {
+      const params = parseBody(Params, request.params);
+      const db = await getDb();
+
+      const [tournament] = await db
+        .select()
+        .from(tournaments)
+        .where(eq(tournaments.id, params.tournamentId))
+        .limit(1);
+
+      if (!tournament) {
+        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+      }
+
+      const levels = (tournament.blindStructure ?? []) as Array<{
+        level: number;
+        smallBlind: number;
+        bigBlind: number;
+        ante?: number;
+      }>;
+
+      startClock({
+        tournamentId: params.tournamentId,
+        levelSeconds: tournament.levelSeconds,
+        levels: levels.map((level) => ({
+          level: level.level,
+          smallBlind: level.smallBlind,
+          bigBlind: level.bigBlind,
+          ante: level.ante ?? 0,
+        })),
+        breakAfterLevel: 6,
+        breakSeconds: 600,
+      });
+
+      await db
+        .update(tournaments)
+        .set({ status: 'running' })
+        .where(eq(tournaments.id, params.tournamentId));
+
+      await db
+        .update(tournamentEntries)
+        .set({ status: 'playing' })
+        .where(
+          and(
+            eq(tournamentEntries.tournamentId, params.tournamentId),
+            eq(tournamentEntries.status, 'registered'),
+          ),
+        );
+
+      const tables = await db
+        .select({ id: pokerTables.id })
+        .from(pokerTables)
+        .where(eq(pokerTables.tournamentId, params.tournamentId));
+
+      for (const table of tables) {
+        await broadcastTable(table.id);
+      }
+
+      return { started: true, tables: tables.length, level: currentLevel(params.tournamentId) };
+    },
+  );
+
+  /** Состояние турнира: уровень, блайнды, остаток времени. */
+  app.get(
+    '/api/tournaments/:tournamentId/state',
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const params = parseBody(Params, request.params);
+      const db = await getDb();
+
+      const [tournament] = await db
+        .select()
+        .from(tournaments)
+        .where(eq(tournaments.id, params.tournamentId))
+        .limit(1);
+
+      if (!tournament) {
+        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+      }
+
+      const entries = await db
+        .select({ status: tournamentEntries.status, stack: tournamentEntries.stack })
+        .from(tournamentEntries)
+        .where(eq(tournamentEntries.tournamentId, params.tournamentId));
+
+      const alive = entries.filter(
+        (entry) => entry.status === 'playing' || entry.status === 'registered',
+      );
+      const averageStack =
+        alive.length > 0
+          ? Math.round(alive.reduce((sum, entry) => sum + entry.stack, 0) / alive.length)
+          : 0;
+
+      return {
+        status: tournament.status,
+        level: currentLevel(params.tournamentId),
+        alive: alive.length,
+        total: entries.length,
+        averageStack,
+        startingStack: tournament.startingStack,
+      };
+    },
+  );
+
+  /** Ре-энтри: вернуться с полным стеком, пока не было перерыва. */
+  app.post(
+    '/api/tournaments/:tournamentId/reentry',
+    { preHandler: authenticate },
+    async (request, reply) => {
+      const params = parseBody(Params, request.params);
+      const { user } = getAuth(request);
+      const db = await getDb();
+
+      const [tournament] = await db
+        .select()
+        .from(tournaments)
+        .where(eq(tournaments.id, params.tournamentId))
+        .limit(1);
+
+      if (!tournament || tournament.status !== 'running') {
+        return reply.code(409).send({ error: 'not_running', message: 'Турнир не идёт' });
+      }
+
+      const level = currentLevel(params.tournamentId);
+      if (!level || level.onBreak || level.level > 6) {
+        return reply.code(409).send({
+          error: 'reentry_closed',
+          message: 'Ре-энтри доступен только до перерыва',
+        });
+      }
+
+      const [entry] = await db
+        .select()
+        .from(tournamentEntries)
+        .where(
+          and(
+            eq(tournamentEntries.tournamentId, params.tournamentId),
+            eq(tournamentEntries.userId, user.id),
+          ),
+        )
+        .limit(1);
+
+      if (!entry) {
+        return reply.code(404).send({ error: 'not_registered', message: 'Заявки нет' });
+      }
+      if (entry.status === 'playing' || entry.status === 'paid') {
+        return reply.code(409).send({ error: 'still_playing', message: 'Вы ещё в игре' });
+      }
+      if (entry.reentries >= tournament.rebuysAllowed) {
+        return reply.code(409).send({ error: 'reentry_limit', message: 'Ре-энтри закончились' });
+      }
+
+      try {
+        await debit(db, {
+          userId: user.id,
+          amount: tournament.buyin,
+          reason: 'tournament_entry',
+          note: `ре-энтри в турнире «${tournament.name}»`,
+        });
+      } catch {
+        return reply.code(402).send({
+          error: 'insufficient_funds',
+          message: 'Недостаточно фишек для ре-энтри',
+        });
+      }
+
+      await db
+        .update(tournamentEntries)
+        .set({
+          status: 'playing',
+          stack: tournament.startingStack,
+          reentries: entry.reentries + 1,
+          eliminatedAt: null,
+          place: null,
+        })
+        .where(
+          and(
+            eq(tournamentEntries.tournamentId, params.tournamentId),
+            eq(tournamentEntries.userId, user.id),
+          ),
+        );
+
+      const seats = await db
+        .select({ tableId: tableSeats.tableId })
+        .from(tableSeats)
+        .innerJoin(pokerTables, eq(tableSeats.tableId, pokerTables.id))
+        .where(
+          and(
+            eq(pokerTables.tournamentId, params.tournamentId),
+            eq(tableSeats.userId, user.id),
+          ),
+        );
+
+      for (const seat of seats) {
+        await db
+          .update(tableSeats)
+          .set({ stack: tournament.startingStack, status: 'occupied' })
+          .where(and(eq(tableSeats.tableId, seat.tableId), eq(tableSeats.userId, user.id)));
+        await broadcastTable(seat.tableId);
+      }
+
+      return { ok: true, reentries: entry.reentries + 1, stack: tournament.startingStack };
+    },
+  );
   app.post('/api/admin/tournaments', { preHandler: requireAdmin }, async (request, reply) => {
     const body = parseBody(CreateTournament, request.body);
     const { user } = getAuth(request);
