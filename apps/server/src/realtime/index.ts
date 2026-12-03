@@ -226,8 +226,10 @@ async function scheduleBotTurn(tableId: string): Promise<void> {
     return;
   }
 
-  // Ход бота — только если боты включены. Автостарт от этого не зависит.
-  if (process.env.BOTS_ENABLED !== 'true') return;
+  // Ход бота: на турнирных столах боты-заполнители разрешены всегда,
+  // в кэше — только по флагу окружения.
+  const tournamentTable = runtime.table.kind === 'tournament';
+  if (!tournamentTable && process.env.BOTS_ENABLED !== 'true') return;
 
   const actor = runtime.currentActor;
   if (!actor) return;

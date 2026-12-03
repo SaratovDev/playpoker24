@@ -582,6 +582,9 @@ export class TableRuntime {
     // Боты выключены по умолчанию: играют только живые люди.
     if (this.isHandInProgress) return;
 
+    // Турнирные столы ботами не управляем: там бот — это соперник в тесте.
+    if (this.table.kind === 'tournament') return;
+
     // Боты выключены: убираем всех, кто ещё сидит с прошлых раздач.
     if (process.env.BOTS_ENABLED !== 'true') {
       for (const bot of this.players.filter((player) => player.isBot)) {
