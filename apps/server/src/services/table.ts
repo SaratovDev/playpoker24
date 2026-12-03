@@ -750,7 +750,14 @@ export class TableRuntime {
       if (this.currentActor) return false;
 
       const snapshot = manager.session.activeSnapshot as unknown as {
-        hand: { stage: string; payouts?: unknown };
+        hand: {
+          stage: string;
+          payouts?: unknown;
+          bettingRounds?: Array<{
+            stage: string;
+            turns: Array<{ actor?: string; type?: string; action?: { type?: string } }>;
+          }>;
+        };
         pots: { main: { amount: number }; sides: Array<{ amount: number }> };
         seating: { seats: Array<{ occupant?: { playerId?: string } | null; stack: number }> };
       };
@@ -758,7 +765,19 @@ export class TableRuntime {
       const stage = snapshot.hand.stage;
       if (stage === 'settled' || stage === 'showdown') return false;
 
-      const folded = collectFoldedPlayers(snapshot.hand as never);
+      // Пас ищем в фактических записях ходов: движковый хелпер видит не все формы.
+      const folded = new Set<string>(collectFoldedPlayers(snapshot.hand as never));
+      for (const round of snapshot.hand.bettingRounds ?? []) {
+        for (const turn of round.turns ?? []) {
+          const entry = turn as unknown as {
+            actor?: string;
+            type?: string;
+            action?: { type?: string };
+          };
+          const kind = entry.action?.type ?? entry.type;
+          if (kind === 'fold' && entry.actor) folded.add(entry.actor);
+        }
+      }
       const contenders = snapshot.seating.seats.filter((seat) => {
         const playerId = seat.occupant?.playerId;
         return Boolean(playerId) && !folded.has(playerId!);
