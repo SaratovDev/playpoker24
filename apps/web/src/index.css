@@ -1419,8 +1419,8 @@ code {
 .seat-cards {
   position: absolute;
   left: 50%;
-  top: 8px;
-  transform: translate(-50%, -62%);
+  top: 6px;
+  transform: translate(-50%, -78%);
   display: flex;
   gap: 3px;
   margin: 0;
@@ -1584,7 +1584,7 @@ code {
 }
 
 .pcard.is-small {
-  --card-w: 22px;
+  --card-w: 26px;
   border-radius: 3px;
 }
 
@@ -3908,7 +3908,7 @@ input[type='range'] {
 }
 
 .table-page.is-landscape .seat-cards .pcard {
-  --card-w: 24px;
+  --card-w: 32px;
 }
 
 .table-page.is-landscape .pot-container {

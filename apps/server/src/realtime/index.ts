@@ -29,7 +29,7 @@ const turnTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number; a
 const budgets = new WeakMap<Socket, { count: number; resetAt: number }>();
 
 /** Таймеры ботов: один на стол, чтобы бот не ходил дважды. */
-const botTimers = new Map<string, NodeJS.Timeout>();
+const botTimers = new Map<string, { handle: NodeJS.Timeout; key: string }>();
 
 /** Паузы: на смену улицы и на показ результата раздачи. */
 const STREET_PAUSE_MS = 1_200;
@@ -109,6 +109,10 @@ function scheduleTurnTimer(tableId: string, runtime: TableRuntime): number | nul
 }
 
 async function handleTurnTimeout(tableId: string, actor: string): Promise<void> {
+  // Снимаем запись: таймер отработал, и следующий ход должен получить новый.
+  const fired = turnTimers.get(tableId);
+  if (fired && fired.actor === actor) turnTimers.delete(tableId);
+
   try {
     const runtime = await getTableRuntime(tableId);
     if (!runtime.isHandInProgress || runtime.currentActor !== actor) return;
@@ -205,14 +209,14 @@ function positionOf(
  * они сами доигрывают руку и начинают следующую. Как только садится второй
  * человек, ботов убирает syncBots, и здесь просто нечего делать.
  */
+/**
+ * Планирует следующий шаг стола: автостарт раздачи или ход бота.
+ *
+ * Важно: повторный вызов с тем же ключом не пересоздаёт таймер. Иначе
+ * регулярная рассылка (поддержание турнирных столов) бесконечно сдвигала
+ * паузу между раздачами, и стол замирал после вскрытия.
+ */
 async function scheduleBotTurn(tableId: string): Promise<void> {
-
-  const existing = botTimers.get(tableId);
-  if (existing) {
-    clearTimeout(existing);
-    botTimers.delete(tableId);
-  }
-
   let runtime: TableRuntime;
   try {
     runtime = await getTableRuntime(tableId);
@@ -220,40 +224,72 @@ async function scheduleBotTurn(tableId: string): Promise<void> {
     return;
   }
 
+  const pending = botTimers.get(tableId);
+  const clearPending = (): void => {
+    if (pending) {
+      clearTimeout(pending.handle);
+      botTimers.delete(tableId);
+    }
+  };
+
   if (!runtime.isHandInProgress) {
-    if (runtime.seatedPlayers.filter((player) => player.stack > 0).length < 2) return;
-    // Раздача стартует сама: и с ботами, и в игре только людей.
-    if (runtime.humanCount === 0) return;
+    const ready =
+      runtime.seatedPlayers.filter((player) => player.stack > 0).length >= 2 &&
+      runtime.humanCount > 0;
+
+    if (!ready) {
+      clearPending();
+      return;
+    }
+    if (pending?.key === 'auto') return;
+
+    clearPending();
 
     // После вскрышки держим паузу дольше — успеть увидеть карты и победителя.
     const pause = runtime.lastHandResult?.showdown ? SHOWDOWN_PAUSE_MS : NEXT_HAND_MS;
 
     const handle = setTimeout(() => {
+      botTimers.delete(tableId);
       void autoStartHand(tableId);
     }, pause);
     handle.unref?.();
-    botTimers.set(tableId, handle);
+    botTimers.set(tableId, { handle, key: 'auto' });
     return;
   }
 
   // Ход бота: на турнирных столах боты-заполнители разрешены всегда,
   // в кэше — только по флагу окружения.
   const tournamentTable = runtime.table.kind === 'tournament';
-  if (!tournamentTable && process.env.BOTS_ENABLED !== 'true') return;
+  if (!tournamentTable && process.env.BOTS_ENABLED !== 'true') {
+    clearPending();
+    return;
+  }
 
   const actor = runtime.currentActor;
-  if (!actor) return;
+  if (!actor) {
+    clearPending();
+    return;
+  }
 
   const seat = runtime.seatedPlayers.find((player) => player.userId === actor);
-  if (!seat?.isBot) return;
+  if (!seat?.isBot) {
+    clearPending();
+    return;
+  }
+
+  const key = `bot:${actor}`;
+  if (pending?.key === key) return;
+
+  clearPending();
 
   const pauseLeft = Math.max(0, (streetPauseUntil.get(tableId) ?? 0) - Date.now());
   const delay = 600 + Math.floor(Math.random() * 700) + pauseLeft;
   const handle = setTimeout(() => {
+    botTimers.delete(tableId);
     void playBotTurn(tableId, actor);
   }, delay);
   handle.unref?.();
-  botTimers.set(tableId, handle);
+  botTimers.set(tableId, { handle, key });
 
   /**
    * Страховка: если бот почему-то не сходил (например, олл-ин перед ним
@@ -498,7 +534,7 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
     close: async () => {
       for (const entry of turnTimers.values()) clearTimeout(entry.handle);
       turnTimers.clear();
-      for (const handle of botTimers.values()) clearTimeout(handle);
+      for (const entry of botTimers.values()) clearTimeout(entry.handle);
       botTimers.clear();
       await server.close();
       io = undefined;
