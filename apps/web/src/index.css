@@ -3844,3 +3844,237 @@ input[type='range'] {
 .admin-editor .btn {
   margin-top: 4px;
 }
+
+/* ===================== ��������� ����: �������� ===================== */
+
+.table-page.is-landscape {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  height: 100dvh;
+  padding: 8px 10px 10px;
+}
+
+.table-page.is-landscape .table-top {
+  grid-column: 1 / -1;
+}
+
+.table-page.is-landscape .table-area {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  margin: 0;
+}
+
+.table-page.is-landscape .poker-table {
+  inset: 0;
+}
+
+.table-page.is-landscape .actions {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.table-page.is-landscape .actions-inner {
+  width: 100%;
+  gap: 8px;
+}
+
+.table-page.is-landscape .action-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.table-page.is-landscape .btn {
+  min-height: 44px;
+}
+
+.table-page.is-landscape .bet-row {
+  order: -1;
+}
+
+/* ���������� �����: �� 9-max ����� �� ���������� */
+.table-page.is-landscape .avatar-container {
+  width: 34px;
+  height: 34px;
+  border-width: 2px;
+}
+
+.table-page.is-landscape .avatar-emoji {
+  font-size: 13px;
+}
+
+.table-page.is-landscape .player-info {
+  min-width: 62px;
+  max-width: 84px;
+  padding: 1px 5px;
+  margin-top: -6px;
+}
+
+.table-page.is-landscape .player-name {
+  font-size: 9px;
+}
+
+.table-page.is-landscape .player-chips {
+  font-size: 10px;
+}
+
+.table-page.is-landscape .player {
+  width: 84px;
+}
+
+.table-page.is-landscape .seat-cards .pcard {
+  width: 16px;
+}
+
+.table-page.is-landscape .seat-cards .pcard-rank {
+  font-size: 6px;
+}
+
+.table-page.is-landscape .seat-cards .pcard-mini {
+  font-size: 5px;
+}
+
+.table-page.is-landscape .seat-cards .pcard-center {
+  font-size: 7px;
+}
+
+.table-page.is-landscape .pot-container {
+  top: 16%;
+  padding: 2px 12px;
+}
+
+.table-page.is-landscape .pot-amount {
+  font-size: 13px;
+}
+
+.table-page.is-landscape .board {
+  top: 32%;
+  gap: 3px;
+}
+
+.table-page.is-landscape .board .pcard {
+  width: clamp(34px, 6vw, 46px);
+}
+
+.table-page.is-landscape .table-bet {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+/* ��������� ��������� ������� */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(6, 10, 8, 0.94);
+  color: #e8f1ec;
+  text-align: center;
+  padding: 24px;
+}
+
+.rotate-icon {
+  font-size: 44px;
+  color: var(--u-green, #00e676);
+  animation: rotate-hint 2.4s var(--ease-in-out) infinite;
+}
+
+.rotate-overlay p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--u-muted, #8b92a5);
+}
+
+@keyframes rotate-hint {
+  0%, 40% { transform: rotate(0deg); }
+  60%, 100% { transform: rotate(-90deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-icon {
+    animation: none;
+  }
+}
+
+/* ��������: �������� ����, ���� � ��� ����� */
+.table-page.is-landscape .pot-container {
+  top: 25%;
+}
+
+.table-page.is-landscape .board {
+  top: 40%;
+}
+
+.table-page.is-landscape .center-text {
+  top: 56%;
+}
+
+.table-page.is-landscape .hero-cards {
+  margin-bottom: 0;
+}
+
+.table-page.is-landscape .hero-cards .pcard {
+  width: 42px;
+}
+
+.table-page.is-landscape .hero-cards .pcard-center {
+  font-size: 18px;
+}
+
+.table-page.is-landscape .player.is-hero {
+  width: 96px;
+}
+
+.table-page.is-landscape .player.is-hero .avatar-container {
+  width: 40px;
+  height: 40px;
+  border-width: 2px;
+}
+
+.table-page.is-landscape .player.is-hero .player-info {
+  min-width: 76px;
+  max-width: 96px;
+  padding: 1px 6px;
+  margin-top: -6px;
+}
+
+.table-page.is-landscape .player.is-hero .player-name {
+  font-size: 9px;
+}
+
+.table-page.is-landscape .player.is-hero .player-chips {
+  font-size: 10px;
+}
+
+.table-page.is-landscape {
+  overflow: hidden;
+}
+
+.table-page.is-landscape .table-top {
+  padding-bottom: 0;
+}
+
+.table-page.is-landscape .pot-container {
+  top: 33%;
+}
+
+.table-page.is-landscape .board {
+  top: 45%;
+}
+
+.table-page.is-landscape .center-text {
+  top: 57%;
+}

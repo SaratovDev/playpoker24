@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, asc, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client';
-import { tournamentEntries, tournaments } from '../db/schema';
+import { pokerTables, tableSeats, tournamentEntries, tournamentSeats, tournaments } from '../db/schema';
 import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
@@ -129,6 +129,102 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     return { entry: entry ?? null };
   });
 
+  /**
+   * Подготовить турнирные столы и рассадить всех записавшихся.
+   * Пока без балансировки: игроки раскладываются по кругу.
+   */
+  app.post(
+    '/api/admin/tournaments/:tournamentId/prepare',
+    { preHandler: requireAdmin },
+    async (request, reply) => {
+      const params = parseBody(Params, request.params);
+      const db = await getDb();
+
+      const [tournament] = await db
+        .select()
+        .from(tournaments)
+        .where(eq(tournaments.id, params.tournamentId))
+        .limit(1);
+
+      if (!tournament) {
+        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+      }
+
+      const entries = await db
+        .select({ userId: tournamentEntries.userId })
+        .from(tournamentEntries)
+        .where(eq(tournamentEntries.tournamentId, params.tournamentId))
+        .orderBy(asc(tournamentEntries.registeredAt));
+
+      if (entries.length === 0) {
+        return reply.code(409).send({ error: 'no_players', message: 'Некого рассаживать' });
+      }
+
+      const levels = (tournament.blindStructure ?? []) as Array<{ smallBlind?: number; bigBlind?: number }>;
+      const firstSmall = levels[0]?.smallBlind ?? 5;
+      const firstBig = levels[0]?.bigBlind ?? 10;
+
+      const perTable = 9;
+      const tablesCount = Math.ceil(entries.length / perTable);
+
+      const created: string[] = [];
+
+      for (let tableNo = 0; tableNo < tablesCount; tableNo += 1) {
+        const [table] = await db
+          .insert(pokerTables)
+          .values({
+            name: `${tournament.name} · Стол ${tableNo + 1}`,
+            smallBlind: firstSmall,
+            bigBlind: firstBig,
+            minBuyin: tournament.startingStack,
+            maxBuyin: tournament.startingStack,
+            maxSeats: perTable,
+            status: 'open',
+            kind: 'tournament',
+            tournamentId: params.tournamentId,
+          })
+          .returning({ id: pokerTables.id });
+
+        if (!table) continue;
+        created.push(table.id);
+
+        const slice = entries.slice(tableNo * perTable, (tableNo + 1) * perTable);
+        for (const [seatNo, entry] of slice.entries()) {
+          await db
+            .insert(tableSeats)
+            .values({
+              tableId: table.id,
+              seatIndex: seatNo,
+              userId: entry.userId,
+              status: 'occupied',
+              stack: tournament.startingStack,
+            })
+            .onConflictDoNothing();
+
+          await db
+            .insert(tournamentSeats)
+            .values({
+              tournamentId: params.tournamentId,
+              userId: entry.userId,
+              tableNo: tableNo + 1,
+              seatNo,
+            })
+            .onConflictDoNothing();
+        }
+      }
+
+      await writeAudit(db, {
+        actorId: getAuth(request).user.id,
+        action: 'tournament.prepare',
+        targetType: 'tournament',
+        targetId: params.tournamentId,
+        payload: { players: entries.length, tables: created.length },
+        ip: request.ip,
+      });
+
+      return { tables: created, players: entries.length };
+    },
+  );
   /** Записаться на турнир: списание бай-ина с кошелька. */
   app.post(
     '/api/tournaments/:tournamentId/register',

@@ -198,6 +198,13 @@ pnpm test:betting                                 # торговля: 6 сцен
 Пресеты «день / неделя / месяц» считаются календарными днями, плюс произвольный
 период двумя датами.
 
+**Турниры (T2).** Регистрация: `POST /api/tournaments/:id/register` — только при
+статусе `registration`, списывает бай-ин с кошелька (`ledger` reason
+`tournament_entry`), создаёт заявку со стартовым стеком. Отмена до старта —
+`POST /api/tournaments/:id/unregister` с возвратом. Список участников —
+`GET /api/tournaments/:id/players`. В лобби кнопка «Записаться» / «Отменить»,
+признак `registered` приходит в списке турниров.
+
 **Турниры (T1).** Таблица `tournaments` расширена: `rebuys_allowed`, `rake_percent`,
 `level_seconds`, `hidden`; дата может быть не назначена. API: `GET /api/tournaments`
 (анонсы, скрытые не показываются), `POST /api/admin/tournaments`,

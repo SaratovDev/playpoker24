@@ -126,6 +126,8 @@ export const pokerTables = pgTable('tables', {
   maxBuyin: bigint('max_buyin', { mode: 'number' }).notNull(),
   maxSeats: integer('max_seats').notNull().default(6),
   status: text('status').notNull().default('open'),
+  kind: text('kind').notNull().default('cash'),
+  tournamentId: uuid('tournament_id').references(() => tournaments.id, { onDelete: 'cascade' }),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 

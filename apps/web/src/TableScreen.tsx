@@ -31,6 +31,23 @@ const STAGE_LABEL: Record<string, string> = {
   settled: 'HAND OVER',
 };
 
+/** Девять мест по овалу в ландшафте: турнирный стол. */
+const SEAT_POSITIONS_9 = [
+  { left: 50, top: 80 },
+  { left: 18, top: 78 },
+  { left: 6, top: 58 },
+  { left: 14, top: 28 },
+  { left: 34, top: 12 },
+  { left: 60, top: 10 },
+  { left: 82, top: 20 },
+  { left: 93, top: 46 },
+  { left: 88, top: 78 },
+] as const;
+
+function positionsFor(maxSeats: number): ReadonlyArray<{ left: number; top: number }> {
+  return maxSeats === 9 ? SEAT_POSITIONS_9 : SEAT_POSITIONS;
+}
+
 /** Куда встаёт фишка ставки перед игроком — та же формула, что у плашки. */
 function betAnchor(
   seatIndex: number,
@@ -38,6 +55,7 @@ function betAnchor(
   seatOffset: number,
   maxSeats: number,
 ): { left: number; top: number } {
+  const positions = positionsFor(maxSeats);
   const occupied = seats
     .filter((seat) => seat.userId !== null)
     .sort(
@@ -52,10 +70,11 @@ function betAnchor(
       ? 0
       : Math.round((Math.max(0, index) * maxSeats) / occupied.length) % maxSeats;
 
-  const base = SEAT_POSITIONS[slot] ?? SEAT_POSITIONS[0];
+  const base = positions[slot] ?? positions[0]!;
+  const factor = maxSeats === 9 ? 0.42 : 0.34;
   return {
-    left: base.left + (50 - base.left) * 0.34,
-    top: base.top + (50 - base.top) * 0.34,
+    left: base.left + (50 - base.left) * factor,
+    top: base.top + (50 - base.top) * factor,
   };
 }
 
@@ -184,6 +203,8 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
   const mySeat = view?.seats.find((seat) => seat.isSelf) ?? null;
   const isMyTurn = Boolean(view && mySeat && view.actor === user.id);
   const seatSittingOut = mySeat?.isSittingOut ?? false;
+  const isLandscape = view?.table.maxSeats === 9;
+  const [portrait, setPortrait] = useState(false);
   const seatedCount = view?.seats.filter((seat) => seat.userId !== null).length ?? 0;
   const bigBlind = view?.table.bigBlind ?? 10;
 
@@ -197,6 +218,22 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
 
   const actorNickname =
     view?.seats.find((seat) => seat.userId === view.actor)?.nickname ?? '—';
+
+  useEffect(() => {
+    if (!isLandscape) return;
+
+    const check = (): void => setPortrait(window.innerHeight > window.innerWidth);
+    check();
+    window.addEventListener('resize', check);
+
+    // На Android поворот можно заблокировать; на iOS — только подсказать.
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (value: string) => Promise<void>;
+    };
+    void orientation?.lock?.('landscape').catch(() => undefined);
+
+    return () => window.removeEventListener('resize', check);
+  }, [isLandscape]);
 
   const send = useCallback(
     (action: { type: string; amount?: number }): void => {
@@ -379,7 +416,14 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
   ];
 
   return (
-    <div className="table-page">
+    <div className={isLandscape ? "table-page is-landscape" : "table-page"}>
+      {isLandscape && portrait && (
+        <div className="rotate-overlay">
+          <span className="rotate-icon" aria-hidden="true">⟳</span>
+          <p>Поверните телефон горизонтально</p>
+        </div>
+      )}
+
       <header className="table-top">
         <div className="table-meta">
           <span className="table-name">{view?.table.name ?? 'Стол'}</span>
@@ -462,7 +506,8 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
                   occupied.length <= 1
                     ? 0
                     : Math.round((index * maxSeats) / occupied.length) % maxSeats;
-                const position = SEAT_POSITIONS[slot] ?? SEAT_POSITIONS[0];
+                const positions = positionsFor(view.table.maxSeats);
+                const position = positions[slot] ?? positions[0]!;
                 const godCards = view.godCards ?? {};
                 const cards = seat.userId
                   ? (godCards[seat.userId] ?? revealed[seat.userId])
@@ -514,10 +559,12 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
                 const anchor = seat.isSelf
                   ? { left: 24, top: 74 }
                   : (() => {
-                      const base = SEAT_POSITIONS[slot] ?? SEAT_POSITIONS[0];
+                      const positions = positionsFor(maxSeats);
+                      const base = positions[slot] ?? positions[0]!;
+                      const factor = maxSeats === 9 ? 0.42 : 0.34;
                       return {
-                        left: base.left + (50 - base.left) * 0.34,
-                        top: base.top + (50 - base.top) * 0.34,
+                        left: base.left + (50 - base.left) * factor,
+                        top: base.top + (50 - base.top) * factor,
                       };
                     })();
 

@@ -18,7 +18,8 @@ export type AuditAction =
   | 'tournament.create'
   | 'tournament.status'
   | 'tournament.update'
-  | 'tournament.register';
+  | 'tournament.register'
+  | 'tournament.prepare';
 
 export interface AuditInput {
   actorId: string | null;
