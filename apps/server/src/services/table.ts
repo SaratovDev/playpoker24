@@ -10,6 +10,10 @@ import {
   selectTableView,
   toSnapshotEnvelope,
   toTurnEventEnvelope,
+  applyAutoRunout,
+  evaluateShowdown,
+  settlePots,
+  applyAutomaticPayout,
 } from '@club/engine';
 import type {
   PlayerAction,
@@ -760,9 +764,11 @@ export class TableRuntime {
         return Boolean(playerId) && !folded.has(playerId!);
       });
 
-// Разыгрывать олл-ин движок сам не умеет: ему нужен актор, а его нет.
-      // Оставляем руку как есть — этим займётся следующий проход (см. TODO в CONTEXT).
-      if (contenders.length !== 1) return false;
+// Все в олл-ине: движку нужен актор, которого нет. Вскрываем борд,
+      // считаем руки и банк его же функциями — деньги считает движок.
+      if (contenders.length !== 1) {
+        return this.settleAllInShowdown(db);
+      }
       const winnerSeat = contenders[0]!;
       const winnerId = winnerSeat.occupant!.playerId!;
       const pot =
@@ -786,6 +792,48 @@ export class TableRuntime {
       this.seq += 1;
       return true;
     });
+  }
+  /**
+   * Вскрытие, когда актора нет: все оставшиеся в олл-ине.
+   *
+   * Движок сам такое не доигрывает — ему нужен игрок, который должен
+   * действовать. Поэтому вскрываем борд, считаем руки и банк его же
+   * функциями (`applyAutoRunout`, `evaluateShowdown`, `settlePots`),
+   * а результат переносим в текущий снапшот и закрываем руку обычным путём.
+   */
+  private async settleAllInShowdown(db: Db): Promise<boolean> {
+    const manager = this.manager;
+    if (!manager) return false;
+
+    const snapshot = manager.session.activeSnapshot;
+    const config = manager.session.config;
+
+    const runout = applyAutoRunout({ snapshot, config, timestamp: Date.now() });
+    const revealed = runout.snapshot;
+
+    const summary = evaluateShowdown(revealed);
+    if (!summary) return false;
+
+    const payout = settlePots(revealed, summary);
+    const settled = applyAutomaticPayout(revealed, payout);
+
+    // Переносим результат в живой снапшот: дальше работает finishHand.
+    const target = snapshot as unknown as Record<string, unknown>;
+    target.seating = settled.seating;
+    target.pots = settled.pots;
+    target.cards = settled.cards;
+    target.hand = {
+      ...settled.hand,
+      stage: 'settled',
+      showdown: summary,
+      payouts: payout,
+    };
+    target.flags = settled.flags;
+
+    await this.finishHand(db);
+    await this.flushLeavingPlayers(db);
+    this.seq += 1;
+    return true;
   }
   /** Действие игрока. Возвращает стадию после действия. */
   async act(
