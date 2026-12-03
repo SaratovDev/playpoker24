@@ -8,6 +8,7 @@ import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
 import { credit, debit } from '../services/wallet';
 import { currentLevel, hasClock, startClock, stopClock } from '../services/tournament-clock';
+import { prepareTables, startTournamentNow } from '../services/tournament-lifecycle';
 import { broadcastTable } from '../realtime';
 import { users } from '../db/schema';
 
@@ -23,6 +24,7 @@ const CreateTournament = z.object({
   buyin: z.number().int().min(1).max(1_000_000),
   startingStack: z.number().int().min(1).max(10_000_000),
   startsAt: z.string().nullable().optional(),
+  status: z.enum(['draft', 'announced', 'registration']).default('announced'),
   levelSeconds: z.number().int().min(60).max(3600).default(600),
   rebuysAllowed: z.number().int().min(0).max(10).default(0),
   rakePercent: z.number().int().min(0).max(50).default(20),
@@ -532,51 +534,9 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
       }
 
-      const levels = (tournament.blindStructure ?? []) as Array<{
-        level: number;
-        smallBlind: number;
-        bigBlind: number;
-        ante?: number;
-      }>;
-
-      startClock({
-        tournamentId: params.tournamentId,
-        levelSeconds: tournament.levelSeconds,
-        levels: levels.map((level) => ({
-          level: level.level,
-          smallBlind: level.smallBlind,
-          bigBlind: level.bigBlind,
-          ante: level.ante ?? 0,
-        })),
-        breakAfterLevel: 6,
-        breakSeconds: 600,
-      });
-
-      await db
-        .update(tournaments)
-        .set({ status: 'running', clockStartedAt: new Date() })
-        .where(eq(tournaments.id, params.tournamentId));
-
-      await db
-        .update(tournamentEntries)
-        .set({ status: 'playing' })
-        .where(
-          and(
-            eq(tournamentEntries.tournamentId, params.tournamentId),
-            eq(tournamentEntries.status, 'registered'),
-          ),
-        );
-
-      const tables = await db
-        .select({ id: pokerTables.id })
-        .from(pokerTables)
-        .where(eq(pokerTables.tournamentId, params.tournamentId));
-
-      for (const table of tables) {
-        await broadcastTable(table.id);
-      }
-
-      return { started: true, tables: tables.length, level: currentLevel(params.tournamentId) };
+      // Общий запуск: рассадка, часы, статусы и рассылка столам.
+      const result = await startTournamentNow(db, tournament);
+      return { started: true, tables: result.tables.length, level: result.level };
     },
   );
 
@@ -733,7 +693,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       .insert(tournaments)
       .values({
         name: body.name,
-        status: 'announced',
+        status: body.status,
         buyin: body.buyin,
         fee: 0,
         startingStack: body.startingStack,

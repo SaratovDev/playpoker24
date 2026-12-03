@@ -241,6 +241,20 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
     setNotice(null);
   }
 
+  async function launchTournament(row: AdminTournamentRow): Promise<void> {
+    if (!window.confirm(`Запустить турнир «${row.name}»? Участники будут рассажены, регистрация закроется.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.startTournament(row.id);
+      setNotice(`Турнир «${row.name}» запущен`);
+      await loadTournaments();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось запустить турнир');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function saveTournament(): Promise<void> {
     if (!editing || editReason.trim().length < 3) return;
     setBusy(true);
@@ -284,6 +298,7 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
         lateRegUntilLevel: 0,
         maxEntries: createMax ? Number(createMax) : null,
         startsAt: createStartsAt ? new Date(createStartsAt).toISOString() : null,
+      status: createStatus,
         levels: buildLevels(Number(createSb) || 50, Number(createBb) || 100),
       };
       await api.createTournament(input);
@@ -709,6 +724,16 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
                     · записалось {row.entries}
                   </span>
                 </span>
+                {row.status !== 'running' && row.status !== 'finished' && (
+                  <button
+                    type="button"
+                    className="admin-action"
+                    onClick={() => void launchTournament(row)}
+                    disabled={busy}
+                  >
+                    Запустить
+                  </button>
+                )}
                 <button
                   type="button"
                   className="admin-action"

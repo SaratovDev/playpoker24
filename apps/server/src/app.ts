@@ -7,6 +7,7 @@ import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { handRoutes } from './routes/hands';
 import { healthRoutes } from './routes/health';
+import { startTournamentScheduler } from './services/tournament-scheduler';
 import { tableRoutes } from './routes/tables';
 import { tournamentRoutes } from './routes/tournaments';
 import { walletRoutes } from './routes/wallet';
@@ -89,6 +90,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(authRoutes);
 await app.register(handRoutes);
 await app.register(tournamentRoutes);
+startTournamentScheduler();
   await app.register(walletRoutes);
   await app.register(tableRoutes);
   await app.register(adminRoutes);

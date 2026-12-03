@@ -267,6 +267,7 @@ export interface CreateTournamentInput {
   lateRegUntilLevel: number;
   maxEntries: number | null;
   startsAt?: string | null;
+  status?: string;
   levels: TournamentLevelInput[];
 }
 
@@ -565,6 +566,12 @@ export const api = {
   reentryTournament: (tournamentId: string) =>
     request<{ ok: boolean; reentries: number; stack: number }>(
       `/api/tournaments/${tournamentId}/reentry`,
+      { method: 'POST' },
+    ),
+  /** Запустить турнир вручную (рассадка + часы). */
+  startTournament: (tournamentId: string) =>
+    request<{ started: boolean; tables: number }>(
+      `/api/admin/tournaments/${tournamentId}/start`,
       { method: 'POST' },
     ),
   /** Регистрация на турнир: списание бай-ина. */
