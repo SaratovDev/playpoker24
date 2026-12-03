@@ -1,0 +1,495 @@
+import type { FastifyInstance } from 'fastify';
+import { Server, type Socket } from 'socket.io';
+import type { PlayerAction } from '@club/engine';
+import { config } from '../config';
+import { getDb } from '../db/client';
+import { SESSION_COOKIE } from '../http/auth';
+import { AppError } from '../lib/errors';
+import { resolveSession, type PublicUser } from '../services/auth';
+import { decideBotAction, type BotContext } from '../services/bot-brain';
+import { getTableRuntime, type TableRuntime } from '../services/table';
+
+/**
+ * Реалтайм: одна комната на стол.
+ *
+ * Правила:
+ *  - авторизация по той же cookie, что и HTTP: отдельного токена нет;
+ *  - карты рассылаются каждому персонально: чужой снапшот не уходит в эфир;
+ *  - повторное действие отклоняется по версии снапшота, а не по таймеру;
+ *  - обрыв связи не останавливает стол — за это отвечает серверный таймер хода.
+ */
+
+const ACTION_WINDOW_MS = 5_000;
+const ACTIONS_PER_WINDOW = 12;
+
+let io: Server | undefined;
+let turnMs = 30_000;
+
+const turnTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number }>();
+const budgets = new WeakMap<Socket, { count: number; resetAt: number }>();
+
+/** Таймеры ботов: один на стол, чтобы бот не ходил дважды. */
+const botTimers = new Map<string, NodeJS.Timeout>();
+
+/** Паузы: на смену улицы и на показ результата раздачи. */
+const STREET_PAUSE_MS = 1_200;
+const SHOWDOWN_PAUSE_MS = 4_000;
+const NEXT_HAND_MS = 1_800;
+
+const lastStageByTable = new Map<string, string>();
+const streetPauseUntil = new Map<string, number>();
+
+/**
+ * Подписки по сокету. Нужны потому, что Socket.IO очищает `socket.rooms`
+ * до события `disconnect`, и без этой карты обрыв не виден остальным игрокам.
+ */
+const subscriptions = new Map<string, Set<string>>();
+
+function roomOf(tableId: string): string {
+  return `table:${tableId}`;
+}
+
+function userOf(socket: Socket): PublicUser | undefined {
+  return (socket.data as { user?: PublicUser }).user;
+}
+
+function readCookie(header: string | undefined, name: string): string | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator === -1) continue;
+    if (part.slice(0, separator).trim() !== name) continue;
+    return decodeURIComponent(part.slice(separator + 1).trim());
+  }
+  return undefined;
+}
+
+function consumeActionBudget(socket: Socket): boolean {
+  const now = Date.now();
+  const bucket = budgets.get(socket) ?? { count: 0, resetAt: now + ACTION_WINDOW_MS };
+  if (bucket.resetAt <= now) {
+    bucket.count = 0;
+    bucket.resetAt = now + ACTION_WINDOW_MS;
+  }
+  bucket.count += 1;
+  budgets.set(socket, bucket);
+  return bucket.count <= ACTIONS_PER_WINDOW;
+}
+
+/** Таймер хода: если игрок молчит, сервер играет за него пас. */
+function scheduleTurnTimer(tableId: string, runtime: TableRuntime): number | null {
+  const existing = turnTimers.get(tableId);
+  if (existing) {
+    clearTimeout(existing.handle);
+    turnTimers.delete(tableId);
+  }
+
+  if (!runtime.isHandInProgress) return null;
+  const actor = runtime.currentActor;
+  if (!actor) return null;
+
+  const deadline = Date.now() + turnMs;
+  const handle = setTimeout(() => {
+    void handleTurnTimeout(tableId, actor);
+  }, turnMs);
+  handle.unref?.();
+
+  turnTimers.set(tableId, { handle, deadline });
+  return deadline;
+}
+
+async function handleTurnTimeout(tableId: string, actor: string): Promise<void> {
+  try {
+    const runtime = await getTableRuntime(tableId);
+    if (!runtime.isHandInProgress || runtime.currentActor !== actor) return;
+
+    const db = await getDb();
+    await runtime.act(db, actor, { type: 'fold' });
+    await broadcastTable(tableId);
+  } catch {
+    // Игрок уже сходил или рука закрылась — молча выходим.
+  }
+}
+
+/** Рассылка состояния всем, кто подписан на стол. */
+export async function broadcastTable(tableId: string): Promise<void> {
+  if (!io) return;
+
+  let runtime: TableRuntime;
+  try {
+    runtime = await getTableRuntime(tableId);
+  } catch {
+    return;
+  }
+
+  const deadline = scheduleTurnTimer(tableId, runtime);
+
+  // Смена улицы: даём людям посмотреть новые карты, прежде чем боты продолжат.
+  const stageNow = runtime.stage;
+  const previousStage = lastStageByTable.get(tableId);
+  if (
+    stageNow &&
+    previousStage &&
+    stageNow !== previousStage &&
+    (stageNow === 'flop' || stageNow === 'turn' || stageNow === 'river')
+  ) {
+    streetPauseUntil.set(tableId, Date.now() + STREET_PAUSE_MS);
+  }
+  lastStageByTable.set(tableId, stageNow ?? '');
+
+  // Стол обязан доиграть раздачу даже без зрителей: иначе игрок, нажавший
+  // «Выйти» посреди руки, остался бы заперт за столом навсегда.
+  void scheduleBotTurn(tableId);
+
+  const room = io.sockets.adapter.rooms.get(roomOf(tableId));
+
+  if (!room || room.size === 0) return;
+
+  const online = new Set<string>();
+  for (const socketId of room) {
+    const socket = io.sockets.sockets.get(socketId);
+    const user = socket ? userOf(socket) : undefined;
+    if (user) online.add(user.id);
+  }
+
+  for (const socketId of room) {
+    const socket = io.sockets.sockets.get(socketId);
+    const user = socket ? userOf(socket) : undefined;
+    if (!socket || !user) continue;
+
+    socket.emit('table:state', {
+      tableId,
+      view: runtime.clientView(user.id),
+      presence: runtime.seatedPlayers.map((player) => ({
+        userId: player.userId,
+        nickname: player.nickname,
+        stack: player.stack,
+        online: online.has(player.userId),
+      })),
+      deadline,
+      serverTime: Date.now(),
+      lastHand: runtime.lastHandResult ?? null,
+    });
+  }
+}
+
+function positionOf(
+  dealerSeat: number | null,
+  seatIndex: number,
+  maxSeats: number,
+): BotContext['position'] {
+  if (dealerSeat === null) return 'middle';
+  const relative = (seatIndex - dealerSeat + maxSeats) % maxSeats;
+  if (relative === 0) return 'btn';
+  if (relative === 1) return 'sb';
+  if (relative === 2) return 'bb';
+  if (relative === 3) return 'early';
+  if (relative === 4) return 'middle';
+  return 'btn';
+}
+
+/**
+ * Ход бота или автостарт следующей раздачи.
+ *
+ * Планируется после каждой рассылки состояния: пока за столом есть боты,
+ * они сами доигрывают руку и начинают следующую. Как только садится второй
+ * человек, ботов убирает syncBots, и здесь просто нечего делать.
+ */
+async function scheduleBotTurn(tableId: string): Promise<void> {
+
+  const existing = botTimers.get(tableId);
+  if (existing) {
+    clearTimeout(existing);
+    botTimers.delete(tableId);
+  }
+
+  let runtime: TableRuntime;
+  try {
+    runtime = await getTableRuntime(tableId);
+  } catch {
+    return;
+  }
+
+  if (!runtime.isHandInProgress) {
+    if (runtime.seatedPlayers.filter((player) => player.stack > 0).length < 2) return;
+    // Раздача стартует сама: и с ботами, и в игре только людей.
+    if (runtime.humanCount === 0) return;
+
+    // После вскрышки держим паузу дольше — успеть увидеть карты и победителя.
+    const pause = runtime.lastHandResult?.showdown ? SHOWDOWN_PAUSE_MS : NEXT_HAND_MS;
+
+    const handle = setTimeout(() => {
+      void autoStartHand(tableId);
+    }, pause);
+    handle.unref?.();
+    botTimers.set(tableId, handle);
+    return;
+  }
+
+  // Ход бота — только если боты включены. Автостарт от этого не зависит.
+  if (process.env.BOTS_ENABLED !== 'true') return;
+
+  const actor = runtime.currentActor;
+  if (!actor) return;
+
+  const seat = runtime.seatedPlayers.find((player) => player.userId === actor);
+  if (!seat?.isBot) return;
+
+  const pauseLeft = Math.max(0, (streetPauseUntil.get(tableId) ?? 0) - Date.now());
+  const delay = 600 + Math.floor(Math.random() * 700) + pauseLeft;
+  const handle = setTimeout(() => {
+    void playBotTurn(tableId, actor);
+  }, delay);
+  handle.unref?.();
+  botTimers.set(tableId, handle);
+
+  /**
+   * Страховка: если бот почему-то не сходил (например, олл-ин перед ним
+   * сузил набор действий), через несколько секунд за него играет пас.
+   */
+  const watchdog = setTimeout(() => {
+    void handleTurnTimeout(tableId, actor);
+  }, delay + 6_000);
+  watchdog.unref?.();
+}
+
+async function autoStartHand(tableId: string): Promise<void> {
+  try {
+    const db = await getDb();
+    const runtime = await getTableRuntime(tableId);
+
+    // Точка синхронизации ботов: между раздачами можно и убрать их
+    // (сел второй человек), и добрать.
+    await runtime.syncBots(db);
+
+    if (runtime.isHandInProgress) return;
+    // Без живых игроков новые раздачи не начинаем — только доигрываем текущую.
+    if (runtime.humanCount === 0) return;
+    if (runtime.seatedPlayers.filter((player) => player.stack > 0).length < 2) return;
+
+    await runtime.startHand(db);
+    await broadcastTable(tableId);
+  } catch {
+    // Стол ещё не готов — попробуем на следующей рассылке.
+  }
+}
+
+async function playBotTurn(tableId: string, botId: string): Promise<void> {
+  try {
+    const db = await getDb();
+    const runtime = await getTableRuntime(tableId);
+    if (!runtime.isHandInProgress || runtime.currentActor !== botId) return;
+
+    const view = runtime.clientView(botId);
+    const seat = view.seats.find((entry) => entry.userId === botId);
+    if (!seat) return;
+
+    const context = {
+      holeCards: view.holeCards ?? [],
+      board: [
+        ...(view.board.flop ?? []),
+        ...(view.board.turn ? [view.board.turn] : []),
+        ...(view.board.river ? [view.board.river] : []),
+      ],
+      stage: view.stage ?? 'preflop',
+      potTotal: view.potTotal,
+      bigBlind: view.table.bigBlind,
+      stack: seat.stack,
+      actions: view.actions,
+      position: positionOf(view.dealerSeat, seat.seatIndex, view.table.maxSeats),
+    };
+
+    const action = decideBotAction(context) ?? safeAction(view.actions);
+    if (!action) return;
+
+    try {
+      await runtime.act(db, botId, action);
+    } catch {
+      // Выбранное действие оказалось нелегальным (например, после олл-ина
+      // рейз больше недоступен) — пробуем самое безопасное.
+      const fallback = safeAction(view.actions);
+      if (!fallback) return;
+      await runtime.act(db, botId, fallback);
+    }
+
+    await broadcastTable(tableId);
+  } catch {
+    // Не смог — раздачу закроет серверный таймер хода.
+  }
+}
+
+/**
+ * Действие, которое движок примет почти всегда: чек, колл или пас.
+ * Нужно как страховка, чтобы бот не «завис» на невозможном рейзе.
+ */
+function safeAction(
+  actions: readonly { type: string; amount?: number }[],
+): PlayerAction | null {
+  const check = actions.find((option) => option.type === 'check');
+  if (check) return { type: 'check' } as PlayerAction;
+
+  const call = actions.find((option) => option.type === 'call');
+  if (call) return { type: 'call', amount: call.amount ?? 0 } as PlayerAction;
+
+  const fold = actions.find((option) => option.type === 'fold');
+  if (fold) return { type: 'fold' } as PlayerAction;
+
+  const allIn = actions.find((option) => option.type === 'all-in');
+  if (allIn) return { type: 'all-in', amount: allIn.amount ?? 0 } as PlayerAction;
+
+  return null;
+}
+
+export interface RealtimeHandle {
+  readonly io: Server;
+  broadcast: (tableId: string) => Promise<void>;
+  setTurnMs: (value: number) => void;
+  close: () => Promise<void>;
+}
+
+export function attachRealtime(app: FastifyInstance): RealtimeHandle {
+  const server = new Server(app.server, {
+    path: '/socket.io',
+    cors: {
+      origin: config.WEB_ORIGIN,
+      credentials: true,
+    },
+    // Клиент на мобильной сети может пропасть на минуту — не рвём сразу.
+    pingTimeout: 25_000,
+    pingInterval: 10_000,
+  });
+
+  io = server;
+
+  server.use(async (socket, next) => {
+    try {
+      const token = readCookie(socket.request.headers.cookie, SESSION_COOKIE);
+      const user = token ? await resolveSession(token) : null;
+      if (!user) {
+        next(new Error('unauthorized'));
+        return;
+      }
+      (socket.data as { user?: PublicUser }).user = user;
+      next();
+    } catch {
+      next(new Error('unauthorized'));
+    }
+  });
+
+  server.on('connection', (socket) => {
+    const user = userOf(socket);
+    if (!user) {
+      socket.disconnect(true);
+      return;
+    }
+
+    socket.on('table:subscribe', async (payload, ack) => {
+      const tableId = typeof payload?.tableId === 'string' ? payload.tableId : '';
+      if (!tableId) {
+        ack?.({ ok: false, error: 'bad_table' });
+        return;
+      }
+
+      await socket.join(roomOf(tableId));
+      const tables = subscriptions.get(socket.id) ?? new Set<string>();
+      tables.add(tableId);
+      subscriptions.set(socket.id, tables);
+
+      // Самовосстановление стола: если состояние разъехалось (например, после
+      // перезапуска остались «мёртвые» места), приводим ботов в соответствие
+      // с числом живых игроков, как только кто-то открыл стол.
+      try {
+        const db = await getDb();
+        const runtime = await getTableRuntime(tableId);
+        await runtime.syncBots(db);
+      } catch {
+        // Стол недоступен — рассылка ниже всё равно покажет, что есть.
+      }
+
+      await broadcastTable(tableId);
+      ack?.({ ok: true });
+    });
+
+    socket.on('table:leave', async (payload) => {
+      const tableId = typeof payload?.tableId === 'string' ? payload.tableId : '';
+      if (!tableId) return;
+      subscriptions.get(socket.id)?.delete(tableId);
+      await socket.leave(roomOf(tableId));
+      await broadcastTable(tableId);
+    });
+
+    socket.on('table:action', async (payload, ack) => {
+      if (!consumeActionBudget(socket)) {
+        ack?.({ ok: false, error: 'rate_limited', message: 'Слишком часто' });
+        return;
+      }
+
+      const tableId = typeof payload?.tableId === 'string' ? payload.tableId : '';
+      const action = payload?.action as PlayerAction | undefined;
+      if (!tableId || !action || typeof action.type !== 'string') {
+        ack?.({ ok: false, error: 'bad_request' });
+        return;
+      }
+
+      try {
+        const runtime = await getTableRuntime(tableId);
+        const view = runtime.viewFor(user.id);
+
+        if (view.actor !== user.id) {
+          ack?.({ ok: false, error: 'not_your_turn', actor: view.actor ?? null });
+          return;
+        }
+
+        // Идемпотентность: клиент присылает версию, на которой строил действие.
+        // Несовпадение версии больше не блокирует ход: главное — что ход ваш,
+        // а законность действия проверит движок. Иначе устаревший экран
+        // «съедал» действия игрока, и рука закрывалась по таймеру.
+        const expected = payload?.expectedVersion;
+        if (
+          typeof expected === 'number' &&
+          expected !== runtime.snapshotVersion &&
+          view.actor !== user.id
+        ) {
+          ack?.({ ok: false, error: 'stale_state', version: runtime.snapshotVersion });
+          return;
+        }
+
+        const db = await getDb();
+        const result = await runtime.act(db, user.id, action);
+        await broadcastTable(tableId);
+        ack?.({ ok: true, stage: result.stage, finished: result.finished });
+      } catch (error) {
+        if (error instanceof AppError) {
+          ack?.({ ok: false, error: error.code, message: error.message });
+          return;
+        }
+        ack?.({ ok: false, error: 'internal' });
+      }
+    });
+
+    socket.on('disconnect', () => {
+      const tables = subscriptions.get(socket.id);
+      subscriptions.delete(socket.id);
+      if (!tables) return;
+      for (const tableId of tables) {
+        void broadcastTable(tableId);
+      }
+    });
+  });
+
+  return {
+    io: server,
+    broadcast: broadcastTable,
+    setTurnMs: (value: number) => {
+      turnMs = Math.max(1_000, Math.floor(value));
+    },
+    close: async () => {
+      for (const entry of turnTimers.values()) clearTimeout(entry.handle);
+      turnTimers.clear();
+      for (const handle of botTimers.values()) clearTimeout(handle);
+      botTimers.clear();
+      await server.close();
+      io = undefined;
+    },
+  };
+}

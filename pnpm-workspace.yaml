@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Разрешаем postinstall только esbuild: ему нужно разложить платформенный
+# бинарник, который используют tsx и vite. Остальные зависимости — без build-скриптов.
+allowBuilds:
+  esbuild: true
+

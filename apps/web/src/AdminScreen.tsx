@@ -1,0 +1,702 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  api,
+  type AdminAuditRow,
+  type AdminPlayerRow,
+  type AdminReport,
+  type InviteRow,
+  type AdminTournamentRow,
+  type RakeReport,
+  type PublicUser,
+} from './api';
+import { formatChips } from './format';
+
+interface AdminScreenProps {
+  user: PublicUser;
+  onBack: () => void;
+}
+
+type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit';
+
+const BASE_TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'overview', label: 'Обзор' },
+  { id: 'rake', label: 'Рейк' },
+  { id: 'tournaments', label: 'Турниры' },
+  { id: 'players', label: 'Игроки' },
+  { id: 'invites', label: 'Инвайты' },
+  { id: 'audit', label: 'Аудит' },
+];
+
+const TABS = BASE_TABS;
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatDay(value: string): string {
+  return new Date(`${value}T00:00:00`).toLocaleDateString('ru-RU', {
+    day: '2-digit',
+    month: 'short',
+  });
+}
+
+/**
+ * Админка клуба: оборот и рейк, игроки и касса, инвайты, журнал действий.
+ * Всё, что раньше делалось из терминала, — здесь.
+ */
+export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Element {
+  const [tab, setTab] = useState<Tab>('overview');
+  const [report, setReport] = useState<AdminReport | null>(null);
+  const [rake, setRake] = useState<RakeReport | null>(null);
+  const [tournaments, setTournaments] = useState<AdminTournamentRow[] | null>(null);
+  const [editing, setEditing] = useState<AdminTournamentRow | null>(null);
+  const [editDate, setEditDate] = useState('');
+  const [editStatus, setEditStatus] = useState<string>('announced');
+  const [editReason, setEditReason] = useState('');
+  const [editBuyin, setEditBuyin] = useState('');
+  const [editStack, setEditStack] = useState('');
+  const [editRake, setEditRake] = useState('');
+  const [editHidden, setEditHidden] = useState(false);
+  const [players, setPlayers] = useState<AdminPlayerRow[] | null>(null);
+  const [search, setSearch] = useState('');
+  const [invites, setInvites] = useState<InviteRow[] | null>(null);
+  const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
+  const [days, setDays] = useState(7);
+  const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'custom'>('week');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [allTimeRake, setAllTimeRake] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const loadReport = useCallback(async (period: number): Promise<void> => {
+    try {
+      setReport(await api.getAdminReport(period));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить отчёт');
+    }
+  }, []);
+
+  const loadRake = useCallback(
+    async (params: { days?: number; from?: string; to?: string }): Promise<void> => {
+    try {
+      const response = await api.getRake(params);
+      setRake(response);
+      setAllTimeRake(response.allTime.amount);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить рейк');
+    }
+  }, []);
+
+  const loadTournaments = useCallback(async (): Promise<void> => {
+    try {
+      const response = await api.getAdminTournaments();
+      setTournaments(response.tournaments);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить турниры');
+    }
+  }, []);
+
+  const loadPlayers = useCallback(async (query: string): Promise<void> => {
+    try {
+      const response = await api.getAdminPlayers(query);
+      setPlayers(response.players);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить игроков');
+    }
+  }, []);
+
+  const loadInvites = useCallback(async (): Promise<void> => {
+    try {
+      const response = await api.getInvites();
+      setInvites(response.invites);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить инвайты');
+    }
+  }, []);
+
+  const loadAudit = useCallback(async (): Promise<void> => {
+    try {
+      const response = await api.getAdminAudit();
+      setAudit(response.entries);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить журнал');
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadReport(days);
+  }, [days, loadReport]);
+
+  useEffect(() => {
+    if (tab !== 'rake') return;
+
+    if (period === 'custom') {
+      if (customFrom && customTo) void loadRake({ from: customFrom, to: customTo });
+      return;
+    }
+
+    // Пресеты считаем календарными днями, а не скользящими 24 часами:
+    // «День» — это сегодня с полуночи, так понятнее в клубе.
+    const today = new Date();
+    const iso = (date: Date): string => date.toISOString().slice(0, 10);
+    const span = period === 'day' ? 0 : period === 'week' ? 6 : 29;
+    const fromDate = new Date(today.getTime() - span * 24 * 60 * 60 * 1000);
+
+    void loadRake({ from: iso(fromDate), to: iso(today) });
+  }, [tab, period, customFrom, customTo, loadRake]);
+
+  useEffect(() => {
+    if (allTimeRake === null) void loadRake({ days: 3650 });
+  }, [allTimeRake, loadRake]);
+
+  useEffect(() => {
+    if (tab === 'tournaments' && tournaments === null) void loadTournaments();
+    if (tab === 'players' && players === null) void loadPlayers('');
+    if (tab === 'invites' && invites === null) void loadInvites();
+    if (tab === 'audit' && audit === null) void loadAudit();
+  }, [tab, players, invites, audit, tournaments, loadPlayers, loadInvites, loadAudit, loadTournaments]);
+
+  async function createInvites(): Promise<void> {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await api.createInvites(5, 7);
+      setNotice(`Создано кодов: ${response.invites.length}`);
+      await loadInvites();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось создать инвайты');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function creditPlayer(player: AdminPlayerRow): Promise<void> {
+    const raw = window.prompt(`Сколько фишек начислить игроку ${player.nickname}?`, '1000');
+    if (!raw) return;
+    const amount = Number(raw);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+
+    setBusy(true);
+    try {
+      await api.credit({ userId: player.id, amount: Math.round(amount), note: 'пополнение в клубе' });
+      setNotice(`${player.nickname}: +${formatChips(Math.round(amount))}`);
+      await loadPlayers(search);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось начислить');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+                function startEditTournament(row: AdminTournamentRow): void {
+    setEditing(row);
+    setEditDate(row.startsAt ? new Date(row.startsAt).toISOString().slice(0, 16) : '');
+    setEditStatus(row.status);
+    setEditBuyin(String(row.buyin));
+    setEditStack(String(row.startingStack));
+    setEditRake(String(row.rakePercent));
+    setEditHidden(false);
+    setEditReason('');
+    setNotice(null);
+  }
+
+  async function saveTournament(): Promise<void> {
+    if (!editing || editReason.trim().length < 3) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.updateTournament(editing.id, {
+        reason: editReason.trim(),
+        startsAt: editDate ? new Date(editDate).toISOString() : null,
+        status: editStatus,
+        hidden: editHidden,
+        ...(user.role === 'super_admin'
+          ? {
+              buyin: Number(editBuyin) || editing.buyin,
+              startingStack: Number(editStack) || editing.startingStack,
+              rakePercent: Number(editRake) || editing.rakePercent,
+            }
+          : {}),
+      });
+      setNotice('Турнир обновлён, причина записана в аудит');
+      setEditing(null);
+      await loadTournaments();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось сохранить турнир');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page admin-page">
+      <header className="ultra-header">
+        <div className="ultra-brand">
+          <span className="ultra-logo" aria-hidden="true">♠</span>
+          <span className="ultra-brand-text">POKER <b>CLUB</b></span>
+        </div>
+        <div className="ultra-header-actions">
+          <button type="button" className="link-button" onClick={onBack}>
+            В лобби
+          </button>
+        </div>
+      </header>
+
+      <section className="admin-hero">
+        <p className="lobby-hero-label">Admin</p>
+        <h1 className="admin-hero-title">Управление клубом</h1>
+        <p className="admin-hero-sub">{user.nickname}</p>
+      </section>
+
+      <div className="filter-row" role="tablist" aria-label="Разделы админки">
+        {TABS.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === entry.id}
+            className={tab === entry.id ? 'filter-chip is-active' : 'filter-chip'}
+            onClick={() => setTab(entry.id)}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <p className="form-note error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && <p className="form-note">{notice}</p>}
+
+      {tab === 'overview' && (
+        <>
+          <section className="kpi-grid admin-kpi">
+            <article className="ultra-card kpi">
+              <span className="stat-label">Rake</span>
+              <span className="stat-value">{report ? formatChips(report.totals.rake) : '—'}</span>
+            </article>
+            <article className="ultra-card kpi">
+              <span className="stat-label">Оборот</span>
+              <span className="stat-value">{report ? formatChips(report.totals.pot) : '—'}</span>
+            </article>
+            <article className="ultra-card kpi">
+              <span className="stat-label">Рук</span>
+              <span className="stat-value">{report?.totals.hands ?? '—'}</span>
+            </article>
+            <article className="ultra-card kpi">
+              <span className="stat-label">Игроков</span>
+              <span className="stat-value">{report?.totals.players ?? '—'}</span>
+            </article>
+          </section>
+
+          <p className="rake-alltime">
+            Всего рейка за всё время: <b>{allTimeRake === null ? '…' : formatChips(allTimeRake)}</b>
+          </p>
+
+          <div className="filter-row">
+            {[1, 7, 30].map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={days === value ? 'filter-chip is-active' : 'filter-chip'}
+                onClick={() => setDays(value)}
+              >
+                {value === 1 ? 'День' : value === 7 ? 'Неделя' : 'Месяц'}
+              </button>
+            ))}
+          </div>
+
+          <ul className="admin-report">
+            {report?.daily.map((row) => (
+              <li key={row.day} className="admin-report-row">
+                <span className="admin-report-day">{formatDay(row.day)}</span>
+                <span className="admin-report-hands">{row.hands} рук</span>
+                <span className="admin-report-pot">оборот {formatChips(row.pot)}</span>
+                <span className="admin-report-rake">рейк {formatChips(row.rake)}</span>
+              </li>
+            ))}
+            {report && report.daily.length === 0 && (
+              <li className="muted small">За период нет сыгранных рук.</li>
+            )}
+          </ul>
+        </>
+      )}
+
+      {tab === 'rake' && (
+        <>
+          <div className="filter-row">
+            <button
+              type="button"
+              className={period === 'day' ? 'filter-chip is-active' : 'filter-chip'}
+              onClick={() => {
+                setPeriod('day');
+                setDays(1);
+              }}
+            >
+              День
+            </button>
+            <button
+              type="button"
+              className={period === 'week' ? 'filter-chip is-active' : 'filter-chip'}
+              onClick={() => {
+                setPeriod('week');
+                setDays(7);
+              }}
+            >
+              Неделя
+            </button>
+            <button
+              type="button"
+              className={period === 'month' ? 'filter-chip is-active' : 'filter-chip'}
+              onClick={() => {
+                setPeriod('month');
+                setDays(30);
+              }}
+            >
+              Месяц
+            </button>
+            <button
+              type="button"
+              className={period === 'custom' ? 'filter-chip is-active' : 'filter-chip'}
+              onClick={() => {
+                setPeriod('custom');
+                if (!customFrom) {
+                  const now = new Date();
+                  const weekAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+                  setCustomFrom(weekAgo.toISOString().slice(0, 10));
+                  setCustomTo(now.toISOString().slice(0, 10));
+                }
+              }}
+            >
+              Период
+            </button>
+          </div>
+
+          {period === 'custom' && (
+            <div className="range-row">
+              <input
+                type="date"
+                className="input"
+                value={customFrom}
+                max={customTo || undefined}
+                onChange={(event) => setCustomFrom(event.target.value)}
+                aria-label="Начало периода"
+              />
+              <span className="range-dash">—</span>
+              <input
+                type="date"
+                className="input"
+                value={customTo}
+                min={customFrom || undefined}
+                onChange={(event) => setCustomTo(event.target.value)}
+                aria-label="Конец периода"
+              />
+            </div>
+          )}
+
+          <section className="ultra-card rake-hero">
+            <p className="ultra-card-title">
+              Rake за период
+              {rake ? ` · ${new Date(rake.range.from).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })} — ${new Date(rake.range.to).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' })}` : ''}
+            </p>
+            <p className="rake-total">{rake ? formatChips(rake.totals.amount) : '—'}</p>
+            <div className="rake-metrics">
+              <span>
+                <b>{rake?.totals.hands ?? '—'}</b> рук
+              </span>
+              <span>
+                <b>{rake ? formatChips(Math.round(rake.totals.amount / Math.max(1, rake.totals.hands))) : '—'}</b> в среднем
+              </span>
+              <span>
+                <b>{rake?.totals.capped ?? '—'}</b> у кэпа
+              </span>
+              <span>
+                <b>{rake?.totals.noFlop ?? '—'}</b> без флопа
+              </span>
+            </div>
+          </section>
+
+          <section className="ultra-card chart-card">
+            <p className="ultra-card-title">По дням</p>
+            <div className="mini-chart rake-chart">
+              {(rake?.daily ?? []).map((row) => {
+                const max = Math.max(1, ...(rake?.daily ?? []).map((entry) => entry.amount));
+                return (
+                  <span
+                    key={row.day}
+                    className="mini-bar is-rake"
+                    style={{ height: `${Math.max(6, Math.round((row.amount / max) * 100))}%` }}
+                    title={`${row.day}: ${formatChips(row.amount)}`}
+                  />
+                );
+              })}
+              {rake && rake.daily.length === 0 && <span className="muted small">Нет данных</span>}
+            </div>
+          </section>
+
+          {rake && rake.byTable.length > 0 && (
+            <section className="ultra-card">
+              <p className="ultra-card-title">По столам</p>
+              <ul className="rake-tables">
+                {rake.byTable.map((row) => (
+                  <li key={row.tableId}>
+                    <span>{row.name}</span>
+                    <span className="rake-table-hands">{row.hands} рук</span>
+                    <span className="rake-table-amount">{formatChips(row.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="ultra-card">
+            <p className="ultra-card-title">Журнал списаний</p>
+            <ul className="rake-log">
+              {(rake?.recent ?? []).map((entry) => (
+                <li key={entry.id}>
+                  <span className="rake-log-main">
+                    <span className="rake-log-table">{entry.tableName}</span>
+                    <span className="rake-log-meta">
+                      {formatDate(entry.createdAt)} · банк {formatChips(entry.pot)}
+                    </span>
+                  </span>
+                  <span className="rake-log-amount">
+                    {formatChips(entry.amount)}
+                    {entry.capped ? <i className="rake-cap">cap</i> : null}
+                  </span>
+                </li>
+              ))}
+              {rake?.recent.length === 0 && <li className="muted small">Списаний пока нет.</li>}
+            </ul>
+          </section>
+        </>
+      )}
+      {tab === 'tournaments' && (
+        <>
+          <ul className="admin-list">
+            {tournaments?.map((row) => (
+              <li key={row.id} className="admin-row">
+                <span className="admin-row-main">
+                  <span className="admin-name">{row.name}</span>
+                  <span className="admin-meta">
+                    {row.status} ·{' '}
+                    {row.startsAt
+                      ? new Date(row.startsAt).toLocaleString('ru-RU', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : 'дата не назначена'}{' '}
+                    · записалось {row.entries}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="admin-action"
+                  onClick={() => startEditTournament(row)}
+                >
+                  Изменить
+                </button>
+              </li>
+            ))}
+            {tournaments === null && <li className="muted small">Загрузка…</li>}
+          </ul>
+
+          {editing && (
+            <section className="ultra-card admin-editor">
+              <p className="ultra-card-title">Правка · {editing.name}</p>
+
+              <label className="field">
+                <span className="field-label">Дата и время старта</span>
+                <input
+                  type="datetime-local"
+                  className="input"
+                  value={editDate}
+                  onChange={(event) => setEditDate(event.target.value)}
+                />
+              </label>
+
+              <label className="field">
+                <span className="field-label">Статус</span>
+                <select
+                  className="input"
+                  value={editStatus}
+                  onChange={(event) => setEditStatus(event.target.value)}
+                >
+                  <option value="draft">Черновик</option>
+                  <option value="announced">Анонс</option>
+                  <option value="registration">Регистрация</option>
+                  <option value="running">Идёт</option>
+                  <option value="finished">Завершён</option>
+                </select>
+              </label>
+
+              {user.role === 'super_admin' && (
+                <>
+                  <label className="field">
+                    <span className="field-label">Бай-ин</span>
+                    <input
+                      type="number"
+                      className="input"
+                      value={editBuyin}
+                      onChange={(event) => setEditBuyin(event.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Стартовый стек</span>
+                    <input
+                      type="number"
+                      className="input"
+                      value={editStack}
+                      onChange={(event) => setEditStack(event.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Рейк, %</span>
+                    <input
+                      type="number"
+                      className="input"
+                      value={editRake}
+                      onChange={(event) => setEditRake(event.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+
+              <label className="field admin-checkbox">
+                <input
+                  type="checkbox"
+                  checked={editHidden}
+                  onChange={(event) => setEditHidden(event.target.checked)}
+                />
+                <span>Скрыть из лобби</span>
+              </label>
+
+              <label className="field">
+                <span className="field-label">Причина изменения (обязательно)</span>
+                <input
+                  className="input"
+                  placeholder="Например: перенос на 21 декабря"
+                  value={editReason}
+                  onChange={(event) => setEditReason(event.target.value)}
+                />
+              </label>
+
+              <button
+                type="button"
+                className="btn btn-call admin-wide"
+                onClick={() => void saveTournament()}
+                disabled={busy || editReason.trim().length < 3}
+              >
+                Сохранить
+              </button>
+              <button type="button" className="link-button" onClick={() => setEditing(null)}>
+                Отмена
+              </button>
+            </section>
+          )}
+        </>
+      )}
+      {tab === 'players' && (
+        <>
+          <div className="admin-search">
+            <input
+              className="input"
+              placeholder="Поиск по нику"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void loadPlayers(search);
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-call"
+              onClick={() => void loadPlayers(search)}
+              disabled={busy}
+            >
+              Найти
+            </button>
+          </div>
+
+          <ul className="admin-list">
+            {players?.map((player) => (
+              <li key={player.id} className="admin-row">
+                <span className="admin-row-main">
+                  <span className="admin-name">{player.nickname}</span>
+                  <span className="admin-meta">
+                    {player.role} · {player.seated ? 'за столом' : 'в лобби'}
+                  </span>
+                </span>
+                <span className="admin-balance">{formatChips(player.balance)}</span>
+                <button
+                  type="button"
+                  className="admin-action"
+                  onClick={() => void creditPlayer(player)}
+                  disabled={busy}
+                >
+                  + фишки
+                </button>
+              </li>
+            ))}
+            {players?.length === 0 && <li className="muted small">Никого не нашли.</li>}
+          </ul>
+        </>
+      )}
+
+      {tab === 'invites' && (
+        <>
+          <button
+            type="button"
+            className="btn btn-call admin-wide"
+            onClick={() => void createInvites()}
+            disabled={busy}
+          >
+            Создать 5 кодов на 7 дней
+          </button>
+
+          <ul className="admin-list">
+            {invites?.map((invite) => (
+              <li key={invite.code} className="admin-row">
+                <span className="admin-row-main">
+                  <span className="admin-code">{invite.code}</span>
+                  <span className="admin-meta">
+                    {invite.usedAt ? `использован ${formatDate(invite.usedAt)}` : 'свободен'}
+                    {invite.expiresAt ? ` · до ${formatDate(invite.expiresAt)}` : ''}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {invites?.length === 0 && <li className="muted small">Кодов пока нет.</li>}
+          </ul>
+        </>
+      )}
+
+      {tab === 'audit' && (
+        <ul className="admin-list">
+          {audit?.map((entry) => (
+            <li key={entry.id} className="admin-row">
+              <span className="admin-row-main">
+                <span className="admin-name">{entry.action}</span>
+                <span className="admin-meta">
+                  {entry.actor ?? 'система'} · {formatDate(entry.createdAt)}
+                </span>
+              </span>
+            </li>
+          ))}
+          {audit?.length === 0 && <li className="muted small">Журнал пуст.</li>}
+        </ul>
+      )}
+    </main>
+  );
+}

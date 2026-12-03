@@ -1,0 +1,300 @@
+import type { FastifyInstance } from 'fastify';
+import { and, asc, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { getDb } from '../db/client';
+import { tournamentEntries, tournaments } from '../db/schema';
+import { authenticate, getAuth, requireAdmin } from '../http/auth';
+import { parseBody } from '../http/validation';
+import { writeAudit } from '../services/audit';
+
+const Level = z.object({
+  level: z.number().int().min(1).max(60),
+  smallBlind: z.number().int().min(1),
+  bigBlind: z.number().int().min(2),
+  ante: z.number().int().min(0).default(0),
+});
+
+const CreateTournament = z.object({
+  name: z.string().trim().min(2).max(80),
+  buyin: z.number().int().min(1).max(1_000_000),
+  startingStack: z.number().int().min(1).max(10_000_000),
+  startsAt: z.string().nullable().optional(),
+  levelSeconds: z.number().int().min(60).max(3600).default(600),
+  rebuysAllowed: z.number().int().min(0).max(10).default(0),
+  rakePercent: z.number().int().min(0).max(50).default(20),
+  lateRegUntilLevel: z.number().int().min(0).max(30).default(0),
+  maxEntries: z.number().int().min(2).max(2000).nullable().optional(),
+  levels: z.array(Level).min(2).max(60),
+});
+
+const Params = z.object({ tournamentId: z.string().uuid() });
+const UpdateTournament = z.object({
+  reason: z.string().trim().min(3).max(200),
+  startsAt: z.string().nullable().optional(),
+  status: z.enum(['draft', 'announced', 'registration', 'running', 'finished']).optional(),
+  hidden: z.boolean().optional(),
+  buyin: z.number().int().min(1).max(1_000_000).optional(),
+  startingStack: z.number().int().min(1).max(10_000_000).optional(),
+  levelSeconds: z.number().int().min(60).max(3600).optional(),
+  rebuysAllowed: z.number().int().min(0).max(10).optional(),
+  rakePercent: z.number().int().min(0).max(50).optional(),
+  lateRegUntilLevel: z.number().int().min(0).max(30).optional(),
+  maxEntries: z.number().int().min(2).max(2000).nullable().optional(),
+});
+
+/** Поля, которые меняют условия игры: только супер-админ. */
+const CONDITION_FIELDS = [
+  'buyin',
+  'startingStack',
+  'levelSeconds',
+  'rebuysAllowed',
+  'rakePercent',
+  'lateRegUntilLevel',
+  'maxEntries',
+] as const;
+
+const StatusBody = z.object({
+  status: z.enum(['draft', 'announced', 'registration', 'running', 'finished']),
+});
+
+/**
+ * Турниры: создание и анонсы.
+ *
+ * Пока это фундамент — создание, статусы и карточка в лобби. Регистрация,
+ * столы и выплаты придут следующими этапами.
+ */
+export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
+  /** Анонсы для лобби. Доступно всем авторизованным. */
+  app.get('/api/tournaments', { preHandler: authenticate }, async () => {
+    const db = await getDb();
+
+    const rows = await db
+      .select({
+        id: tournaments.id,
+        name: tournaments.name,
+        status: tournaments.status,
+        buyin: tournaments.buyin,
+        startingStack: tournaments.startingStack,
+        startsAt: tournaments.startsAt,
+        levelSeconds: tournaments.levelSeconds,
+        rebuysAllowed: tournaments.rebuysAllowed,
+        rakePercent: tournaments.rakePercent,
+        lateRegUntilLevel: tournaments.lateRegUntilLevel,
+        blindStructure: tournaments.blindStructure,
+        entries: sql<number>`(select count(*) from tournament_entries e where e.tournament_id = ${tournaments.id})::int`,
+      })
+      .from(tournaments)
+      .where(and(inArray(tournaments.status, ['announced', 'registration', 'running']), eq(tournaments.hidden, false)))
+      .orderBy(sql`${tournaments.startsAt} asc nulls last`);
+
+    return {
+      tournaments: rows.map((row) => {
+        const levels = (row.blindStructure ?? []) as Array<{ bigBlind?: number }>;
+        const firstBigBlind = levels[0]?.bigBlind ?? 10;
+        return {
+          ...row,
+          startingBb: Math.round(row.startingStack / firstBigBlind),
+        };
+      }),
+    };
+  });
+
+  /** Моя заявка на турнир, если регистрация уже открыта. */
+  app.get('/api/tournaments/:tournamentId/me', { preHandler: authenticate }, async (request) => {
+    const params = parseBody(Params, request.params);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const [entry] = await db
+      .select()
+      .from(tournamentEntries)
+      .where(
+        and(
+          eq(tournamentEntries.tournamentId, params.tournamentId),
+          eq(tournamentEntries.userId, user.id),
+        ),
+      )
+      .limit(1);
+
+    return { entry: entry ?? null };
+  });
+
+  /** Создать турнир. Только админ клуба. */
+  app.post('/api/admin/tournaments', { preHandler: requireAdmin }, async (request, reply) => {
+    const body = parseBody(CreateTournament, request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const [created] = await db
+      .insert(tournaments)
+      .values({
+        name: body.name,
+        status: 'announced',
+        buyin: body.buyin,
+        fee: 0,
+        startingStack: body.startingStack,
+        startsAt: body.startsAt ? new Date(body.startsAt) : null,
+        levelSeconds: body.levelSeconds,
+        rebuysAllowed: body.rebuysAllowed,
+        rakePercent: body.rakePercent,
+        lateRegUntilLevel: body.lateRegUntilLevel,
+        maxEntries: body.maxEntries ?? null,
+        blindStructure: body.levels as never,
+        payoutStructure: [
+          { place: 1, percent: 50 },
+          { place: 2, percent: 30 },
+          { place: 3, percent: 20 },
+        ] as never,
+      })
+      .returning({ id: tournaments.id, name: tournaments.name });
+
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'tournament.create',
+      targetType: 'tournament',
+      targetId: created?.id ?? undefined,
+      payload: { name: body.name, buyin: body.buyin, entries: body.maxEntries ?? null },
+      ip: request.ip,
+    });
+
+    return reply.code(201).send({ tournament: created });
+  });
+
+  /**
+   * Правка турнира. Причина обязательна и попадает в аудит.
+   * Условия игры меняет только супер-админ, дату и видимость — любой админ.
+   */
+  app.patch('/api/admin/tournaments/:tournamentId', { preHandler: requireAdmin }, async (request, reply) => {
+    const params = parseBody(Params, request.params);
+    const body = parseBody(UpdateTournament, request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const conditionChanges = CONDITION_FIELDS.filter((field) => body[field] !== undefined);
+    if (conditionChanges.length > 0 && user.role !== 'super_admin') {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Условия турнира меняет только супер-админ',
+      });
+    }
+
+    const [existing] = await db
+      .select({ id: tournaments.id, name: tournaments.name, startsAt: tournaments.startsAt })
+      .from(tournaments)
+      .where(eq(tournaments.id, params.tournamentId))
+      .limit(1);
+
+    if (!existing) {
+      return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+    }
+
+    const patch: Record<string, unknown> = {};
+    if (body.startsAt !== undefined) {
+      patch.startsAt = body.startsAt ? new Date(body.startsAt) : null;
+    }
+    if (body.status !== undefined) patch.status = body.status;
+    if (body.hidden !== undefined) patch.hidden = body.hidden;
+    for (const field of conditionChanges) {
+      patch[field] = body[field];
+    }
+
+    await db.update(tournaments).set(patch).where(eq(tournaments.id, params.tournamentId));
+
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'tournament.update',
+      targetType: 'tournament',
+      targetId: params.tournamentId,
+      payload: {
+        reason: body.reason,
+        name: existing.name,
+        changes: {
+          startsAt: body.startsAt ?? undefined,
+          status: body.status,
+          hidden: body.hidden,
+          ...Object.fromEntries(conditionChanges.map((field) => [field, body[field]])),
+        },
+      },
+      ip: request.ip,
+    });
+
+    return { id: params.tournamentId, updated: Object.keys(patch) };
+  });
+  /** Список турниров для админки, включая черновики. */
+  app.get('/api/admin/tournaments', { preHandler: requireAdmin }, async () => {
+    const db = await getDb();
+
+    const rows = await db
+      .select({
+        id: tournaments.id,
+        name: tournaments.name,
+        status: tournaments.status,
+        buyin: tournaments.buyin,
+        startingStack: tournaments.startingStack,
+        startsAt: tournaments.startsAt,
+        rebuysAllowed: tournaments.rebuysAllowed,
+        rakePercent: tournaments.rakePercent,
+        maxEntries: tournaments.maxEntries,
+        entries: sql<number>`(select count(*) from tournament_entries e where e.tournament_id = ${tournaments.id})::int`,
+      })
+      .from(tournaments)
+      .orderBy(sql`${tournaments.startsAt} desc nulls last`);
+
+        return { tournaments: rows };
+  });
+
+  /** Переключить статус: анонс, открытая регистрация, идёт, завершён. */
+  app.patch(
+    '/api/admin/tournaments/:tournamentId/status',
+    { preHandler: requireAdmin },
+    async (request) => {
+      const params = parseBody(Params, request.params);
+      const body = parseBody(StatusBody, request.body);
+      const { user } = getAuth(request);
+      const db = await getDb();
+
+      await db
+        .update(tournaments)
+        .set({ status: body.status })
+        .where(eq(tournaments.id, params.tournamentId));
+
+      await writeAudit(db, {
+        actorId: user.id,
+        action: 'tournament.status',
+        targetType: 'tournament',
+        targetId: params.tournamentId,
+        payload: { status: body.status },
+        ip: request.ip,
+      });
+
+      return { id: params.tournamentId, status: body.status };
+    },
+  );
+}
+
+/** Сколько участников уже записалось (для админки и лобби). */
+export async function countEntries(tournamentId: string): Promise<number> {
+  const db = await getDb();
+  const [row] = await db
+    .select({ value: count() })
+    .from(tournamentEntries)
+    .where(eq(tournamentEntries.tournamentId, tournamentId));
+  return Number(row?.value ?? 0);
+}
+
+/** Ближайший анонсированный турнир, если он есть. */
+export async function nextTournament(): Promise<{ name: string; startsAt: Date | null } | null> {
+  const db = await getDb();
+  const [row] = await db
+    .select({ name: tournaments.name, startsAt: tournaments.startsAt })
+    .from(tournaments)
+    .where(
+      and(
+        inArray(tournaments.status, ['announced', 'registration']),
+      ),
+    )
+    .orderBy(asc(tournaments.startsAt))
+    .limit(1);
+
+  return row ?? null;
+}

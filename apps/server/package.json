@@ -1,0 +1,45 @@
+{
+  "name": "@club/server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "dev:watch": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "db:reset": "tsx src/db/reset.ts",
+    "verify": "tsx src/scripts/verify.ts",
+    "verify:auth": "tsx src/scripts/verify-auth.ts",
+    "verify:wallet": "tsx src/scripts/verify-wallet.ts",
+    "verify:table": "tsx src/scripts/verify-table.ts",
+    "verify:realtime": "tsx src/scripts/verify-realtime.ts",
+    "verify:tableapi": "tsx src/scripts/verify-tableapi.ts",
+    "test:betting": "tsx src/scripts/test-betting.ts",
+    "create-admin": "tsx src/scripts/create-admin.ts",
+    "invite": "tsx src/scripts/make-invite.ts",
+    "seed": "tsx src/scripts/seed-demo.ts",
+    "table:clear": "tsx src/scripts/clear-tables.ts"
+  },
+  "dependencies": {
+    "@club/engine": "workspace:*",
+    "@club/shared": "workspace:*",
+    "@electric-sql/pglite": "^0.6.1",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/cors": "^11.4.3",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

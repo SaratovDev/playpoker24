@@ -1,0 +1,1145 @@
+import { randomUUID } from 'node:crypto';
+import { and, asc, eq } from 'drizzle-orm';
+import {
+  SessionManager,
+  bootstrapSession,
+  collectAllInPlayers,
+  collectFoldedPlayers,
+  dealHoleCards,
+  selectDecisionContext,
+  selectTableView,
+  toSnapshotEnvelope,
+  toTurnEventEnvelope,
+} from '@club/engine';
+import type {
+  PlayerAction,
+  SeatBootstrapConfig,
+  SessionConfig,
+  TurnIntent,
+} from '@club/engine';
+import { RAKE_CAP_BB, computeRake } from '@club/shared';
+import { getDb, type Db } from '../db/client';
+import { handEvents, handPlayers, hands, pokerTables, rakeEntries, tableSeats, users } from '../db/schema';
+import { badRequest, conflict, notFound } from '../lib/errors';
+import { shuffledDeck } from './random';
+import { ensureBots } from './bots';
+import { credit, debit } from './wallet';
+
+/**
+ * Стол клуба: обёртка над движком плюс деньги.
+ *
+ * Разделение ответственности:
+ *  - движок считает правила, ставки, сайдпоты и шоудаун;
+ *  - стол двигает фишки между кошельком и местом, считает рейк,
+ *    пишет журнал руки в БД.
+ *
+ * Особенность движка (проверено разведкой): `applyTurnEvent` НЕ двигает улицы.
+ * Улицы, раздачу борда и расчёт шоудауна делает только SessionManager.
+ * Поэтому холд-карты раздаются функционально, а дальше работаем менеджером,
+ * передав ему снапшот с уже розданными картами.
+ */
+
+export interface TableRow {
+  id: string;
+  name: string;
+  smallBlind: number;
+  bigBlind: number;
+  minBuyin: number;
+  maxBuyin: number;
+  maxSeats: number;
+  status: string;
+}
+
+export interface SeatedPlayer {
+  userId: string;
+  nickname: string;
+  seatIndex: number;
+  stack: number;
+  status: 'occupied' | 'sitting_out' | 'leaving';
+  isBot: boolean;
+}
+
+export interface HandResult {
+  handId: string;
+  handNumber: number;
+  pot: number;
+  rake: number;
+  sawFlop: boolean;
+  /** Была ли вскрышка: если да, карты показываем всем и держим паузу дольше. */
+  showdown: boolean;
+  payouts: readonly { playerId: string; amount: number }[];
+  /** Карты, которые вскрыты на шоудауне: кому и что показывать. */
+  revealed: Record<string, readonly string[]>;
+}
+
+const runtimes = new Map<string, TableRuntime>();
+
+function buildConfig(table: TableRow): SessionConfig {
+  return {
+    tableVariant: 'texas-holdem',
+    bettingStructure: 'no-limit',
+    maxSeats: table.maxSeats as 2 | 6 | 9,
+    startingStack: table.maxBuyin,
+    blindSchedule: [{ level: 1, smallBlind: table.smallBlind, bigBlind: table.bigBlind }],
+    personaPolicy: { defaultStyle: 'balanced' },
+    ruleSet: {
+      streets: ['preflop', 'flop', 'turn', 'river', 'showdown'],
+      postingOrder: ['small-blind', 'big-blind'],
+      minRaisePolicy: 'double-last-bet',
+      showdownOrdering: 'high-card',
+      cardDistribution: {
+        holeCardsPerPlayer: 2,
+        burnPerStreet: [0, 1, 1],
+        communityReveal: [0, 3, 1, 1],
+      },
+    },
+    evaluationPolicy: {
+      engine: 'lookup-table',
+      evaluatorId: 'default',
+      supportsHiLo: false,
+      cacheSize: 1024,
+    },
+    autoAdvance: true,
+  };
+}
+
+export class TableRuntime {
+  private manager: SessionManager | undefined;
+  private handId: string | undefined;
+  /** Стеки на старте руки: нужны для чистого результата в истории. */
+  private handStartStacks = new Map<string, number>();
+  private handNumber = 0;
+  private lastResult: HandResult | undefined;
+
+  /**
+   * Режим бога: включивший его супер-админ видит карты соперников.
+   * Хранится на процесс и никогда не попадает в срез другим игрокам.
+   */
+  private static readonly godUsers = new Set<string>();
+
+  static setGodMode(userId: string, enabled: boolean): void {
+    if (enabled) TableRuntime.godUsers.add(userId);
+    else TableRuntime.godUsers.delete(userId);
+  }
+
+  static isGodMode(userId: string): boolean {
+    return TableRuntime.godUsers.has(userId);
+  }
+
+  /**
+   * Снимок закрытой руки: после расчёта менеджер уничтожается, и без этого
+   * у клиента пропадали борд и карты ровно в момент вскрытия.
+   */
+  private lastTableau:
+    | {
+        community: { flop?: readonly string[]; turn?: string; river?: string };
+        holeCards: Record<string, readonly string[] | null>;
+        revealed: Record<string, readonly string[]>;
+        ranks: Record<string, { rankClass: string; bestFive: readonly string[] }>;
+      }
+    | undefined;
+
+  /** Очередь операций по столу: исключает гонку между двумя сокетами. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Монотонный счётчик изменений стола. Нужен клиенту, чтобы отличить
+   * свежее состояние от старого: версия снапшота обнуляется на каждой новой
+   * раздаче и для этого не годится.
+   */
+  private seq = 0;
+
+  private constructor(
+    readonly table: TableRow,
+    private players: SeatedPlayer[],
+  ) {}
+
+  private runExclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work, work);
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  static async createTable(
+    db: Db,
+    input: { name: string; smallBlind: number; bigBlind: number; maxSeats?: number },
+  ): Promise<TableRow> {
+    const maxSeats = input.maxSeats ?? 6;
+    if (![2, 6, 9].includes(maxSeats)) {
+      throw badRequest('invalid_seats', 'Число мест: 2, 6 или 9');
+    }
+    if (!Number.isInteger(input.smallBlind) || !Number.isInteger(input.bigBlind)) {
+      throw badRequest('invalid_blinds', 'Блайнды должны быть целыми');
+    }
+    if (input.smallBlind <= 0 || input.bigBlind < input.smallBlind) {
+      throw badRequest('invalid_blinds', 'Некорректные блайнды');
+    }
+
+    const inserted = await db
+      .insert(pokerTables)
+      .values({
+        name: input.name,
+        smallBlind: input.smallBlind,
+        bigBlind: input.bigBlind,
+        minBuyin: input.bigBlind * 100,
+        maxBuyin: input.bigBlind * 200,
+        maxSeats,
+      })
+      .returning();
+
+    const row = inserted[0];
+    if (!row) throw new Error('не удалось создать стол');
+    return row as TableRow;
+  }
+
+  static async load(db: Db, tableId: string): Promise<TableRuntime> {
+    const cached = runtimes.get(tableId);
+    if (cached) return cached;
+
+    const tableRows = await db.select().from(pokerTables).where(eq(pokerTables.id, tableId));
+    const table = tableRows[0];
+    if (!table) throw notFound('Стол не найден');
+
+    const seatRows = await db
+      .select({
+        userId: tableSeats.userId,
+        seatIndex: tableSeats.seatIndex,
+        stack: tableSeats.stack,
+        status: tableSeats.status,
+        nickname: users.nickname,
+        isBot: users.isBot,
+      })
+      .from(tableSeats)
+      .innerJoin(users, eq(users.id, tableSeats.userId))
+      .where(eq(tableSeats.tableId, tableId))
+      .orderBy(asc(tableSeats.seatIndex));
+
+    const players: SeatedPlayer[] = seatRows.map((row) => ({
+      userId: row.userId,
+      nickname: row.nickname,
+      seatIndex: row.seatIndex,
+      stack: row.stack,
+      status:
+        row.status === 'sitting_out'
+          ? 'sitting_out'
+          : row.status === 'leaving'
+            ? 'leaving'
+            : 'occupied',
+      isBot: row.isBot,
+    }));
+
+    const runtime = new TableRuntime(table as TableRow, players);
+    runtimes.set(tableId, runtime);
+    return runtime;
+  }
+
+  /** Сброс кеша: нужен тестам и перезапуску стола. */
+  static forget(tableId: string): void {
+    runtimes.delete(tableId);
+  }
+
+  get seatedPlayers(): readonly SeatedPlayer[] {
+    return this.players;
+  }
+
+  get isHandInProgress(): boolean {
+    return this.manager !== undefined;
+  }
+
+  get currentHandId(): string | undefined {
+    return this.handId;
+  }
+
+  get lastHandResult(): HandResult | undefined {
+    return this.lastResult;
+  }
+
+  get totalChips(): number {
+    return this.players.reduce((sum, player) => sum + player.stack, 0);
+  }
+
+  /** Кто сейчас должен действовать. undefined — раздача не идёт или ход не нужен. */
+  get currentActor(): string | undefined {
+    if (!this.manager) return undefined;
+    return selectDecisionContext(this.manager.session).actor;
+  }
+
+  /** Текущая улица: нужна для пауз между улицами. */
+  get stage(): string | null {
+    return this.manager ? this.manager.session.activeSnapshot.hand.stage : null;
+  }
+
+  /** Версия снапшота: защита от повторной отправки того же действия. */
+  get snapshotVersion(): number {
+    return this.manager?.session.activeSnapshot.index ?? 0;
+  }
+
+  playerOf(userId: string): SeatedPlayer | undefined {
+    return this.players.find((player) => player.userId === userId);
+  }
+
+  private freeSeat(): number | undefined {
+    const taken = new Set(this.players.map((player) => player.seatIndex));
+    for (let index = 0; index < this.table.maxSeats; index += 1) {
+      if (!taken.has(index)) return index;
+    }
+    return undefined;
+  }
+
+  /** Посадка: фишки уходят из кошелька на место за столом. */
+  async sit(db: Db, userId: string, amount: number): Promise<SeatedPlayer> {
+    if (this.table.status !== 'open') throw conflict('table_closed', 'Стол закрыт');
+    if (this.playerOf(userId)) throw conflict('already_seated', 'Вы уже за этим столом');
+
+    let seatIndex = this.freeSeat();
+
+    if (seatIndex === undefined) {
+      // Место освобождает бот, но только между раздачами: убрать бота
+      // из идущей руки нельзя — движок держит его в снапшоте.
+      if (this.isHandInProgress) {
+        throw conflict('hand_in_progress', 'Дождитесь конца раздачи');
+      }
+
+      const bot = this.players.find((player) => player.isBot);
+      if (bot) {
+        await this.removeSeat(db, bot.userId);
+        seatIndex = this.freeSeat();
+      }
+    }
+
+    if (seatIndex === undefined) throw conflict('table_full', 'За столом нет свободных мест');
+
+    if (amount < this.table.minBuyin || amount > this.table.maxBuyin) {
+      throw badRequest(
+        'invalid_buyin',
+        `Бай-ин от ${this.table.minBuyin} до ${this.table.maxBuyin} фишек`,
+      );
+    }
+
+    await debit(db, {
+      userId,
+      amount,
+      reason: 'buyin',
+      refType: 'table',
+      refId: this.table.id,
+      note: `бай-ин за стол ${this.table.smallBlind}/${this.table.bigBlind}`,
+    });
+
+    const nicknameRows = await db
+      .select({ nickname: users.nickname })
+      .from(users)
+      .where(eq(users.id, userId));
+    const nickname = nicknameRows[0]?.nickname ?? userId;
+
+    await db.insert(tableSeats).values({
+      tableId: this.table.id,
+      seatIndex,
+      userId,
+      stack: amount,
+      status: 'occupied',
+    });
+
+    const player: SeatedPlayer = {
+      userId,
+      nickname,
+      seatIndex,
+      stack: amount,
+      status: 'occupied',
+      isBot: false,
+    };
+    this.players.push(player);
+
+    // Если это второй человек — боты уходят; если первый — добираются.
+    await this.syncBots(db);
+    return player;
+  }
+
+  /** Докупка фишек на место: снова из кошелька. */
+  async rebuy(db: Db, userId: string, amount: number): Promise<SeatedPlayer> {
+    const player = this.playerOf(userId);
+    if (!player) throw notFound('Вы не за этим столом');
+    if (this.isHandInProgress) {
+      throw conflict('hand_in_progress', 'Дождитесь конца раздачи');
+    }
+    if (amount < this.table.minBuyin || amount > this.table.maxBuyin) {
+      throw badRequest(
+        'invalid_buyin',
+        `Докупка от ${this.table.minBuyin} до ${this.table.maxBuyin} фишек`,
+      );
+    }
+
+    await debit(db, {
+      userId,
+      amount,
+      reason: 'buyin',
+      refType: 'table',
+      refId: this.table.id,
+      note: 'докупка за столом',
+    });
+
+    player.stack += amount;
+    await db
+      .update(tableSeats)
+      .set({ stack: player.stack })
+      .where(and(eq(tableSeats.tableId, this.table.id), eq(tableSeats.userId, userId)));
+
+    return player;
+  }
+
+  /**
+   * Принудительный выход. Без раздачи — сразу освобождаем место и возвращаем
+   * фишки. В раздаче — помечаем игрока уходящим, играем за него пас, а место
+   * освобождаем в конце руки: выдернуть место из идущей руки нельзя.
+   */
+  /**
+   * Сидаут: место сохраняется, но новые раздачи игрок не получает.
+   * Вернуться можно в любой момент — участие возобновится со следующей руки.
+   */
+  async setSittingOut(db: Db, userId: string, sittingOut: boolean): Promise<void> {
+    const player = this.playerOf(userId);
+    if (!player) throw new Error('вы не сидите за этим столом');
+
+    player.status = sittingOut ? 'sitting_out' : 'occupied';
+    await db
+      .update(tableSeats)
+      .set({ status: sittingOut ? 'sitting_out' : 'occupied' })
+      .where(and(eq(tableSeats.tableId, this.table.id), eq(tableSeats.userId, userId)));
+
+    this.seq += 1;
+  }
+  /**
+   * Освобождает все места за столом: людям возвращает стек в кошелёк,
+   * ботов просто убирает. Доступно только когда раздача не идёт.
+   */
+  async clearAll(db: Db): Promise<{ removed: number; refunded: number }> {
+    if (this.isHandInProgress) throw new Error('за столом идёт раздача');
+
+    let removed = 0;
+    let refunded = 0;
+
+    for (const player of [...this.players]) {
+      const stack = player.stack;
+      const isBot = player.isBot;
+      await this.removeSeat(db, player.userId);
+
+      if (!isBot && stack > 0) {
+        await credit(db, {
+          userId: player.userId,
+          amount: stack,
+          reason: 'cashout',
+          refType: 'table',
+          refId: this.table.id,
+          note: 'освобождение стола',
+        });
+        refunded += stack;
+      }
+
+      removed += 1;
+    }
+
+    this.seq += 1;
+    return { removed, refunded };
+  }
+  async requestLeave(db: Db, userId: string): Promise<{ immediate: boolean }> {
+    const player = this.playerOf(userId);
+    if (!player) return { immediate: true };
+
+    if (!this.isHandInProgress) {
+      await this.stand(db, userId);
+      return { immediate: true };
+    }
+
+    player.status = 'leaving';
+
+    if (this.currentActor === userId) {
+      try {
+        await this.act(db, userId, { type: 'fold' });
+      } catch {
+        // Ход уже ушёл дальше — рука закроется таймером.
+      }
+    }
+
+    return { immediate: false };
+  }
+
+  /** Убирает ушедших игроков после раздачи и возвращает им фишки. */
+  private async flushLeavingPlayers(db: Db): Promise<void> {
+    for (const player of [...this.players]) {
+      if (player.status !== 'leaving') continue;
+
+      await this.removeSeat(db, player.userId);
+
+      if (player.stack > 0) {
+        await credit(db, {
+          userId: player.userId,
+          amount: player.stack,
+          reason: 'cashout',
+          refType: 'table',
+          refId: this.table.id,
+          note: 'выход из-за стола',
+        });
+      }
+    }
+  }
+
+  /** Выход: остаток возвращается в кошелёк. */
+  async stand(db: Db, userId: string): Promise<number> {
+    if (this.isHandInProgress) {
+      throw conflict('hand_in_progress', 'Дождитесь конца раздачи');
+    }
+
+    const player = this.playerOf(userId);
+    if (!player) throw notFound('Вы не за этим столом');
+
+    await db
+      .delete(tableSeats)
+      .where(and(eq(tableSeats.tableId, this.table.id), eq(tableSeats.userId, userId)));
+
+    this.players = this.players.filter((entry) => entry.userId !== userId);
+
+    if (player.stack > 0) {
+      await credit(db, {
+        userId,
+        amount: player.stack,
+        reason: 'cashout',
+        refType: 'table',
+        refId: this.table.id,
+        note: 'выход из-за стола',
+      });
+    }
+
+    // Человек ушёл — боты снова занимают пустые места.
+    await this.syncBots(db);
+    return player.stack;
+  }
+
+  get humanCount(): number {
+    return this.players.filter((player) => !player.isBot).length;
+  }
+
+  get botCount(): number {
+    return this.players.filter((player) => player.isBot).length;
+  }
+
+  /** Посадка бота: фишки берутся из воздуха, кошелёк не трогаем. */
+  async sitBot(db: Db, botUserId: string, amount: number): Promise<SeatedPlayer> {
+    const seatIndex = this.freeSeat();
+    if (seatIndex === undefined) throw conflict('table_full', 'За столом нет свободных мест');
+
+    const rows = await db
+      .select({ nickname: users.nickname })
+      .from(users)
+      .where(eq(users.id, botUserId));
+    const nickname = rows[0]?.nickname ?? 'Бот';
+
+    await db.insert(tableSeats).values({
+      tableId: this.table.id,
+      seatIndex,
+      userId: botUserId,
+      stack: amount,
+      status: 'occupied',
+      isBot: true,
+    });
+
+    const player: SeatedPlayer = {
+      userId: botUserId,
+      nickname,
+      seatIndex,
+      stack: amount,
+      status: 'occupied',
+      isBot: true,
+    };
+    this.players.push(player);
+    return player;
+  }
+
+  /** Убрать место без возврата в кошелёк: выход бота или освобождение под человека. */
+  async removeSeat(db: Db, userId: string): Promise<void> {
+    await db
+      .delete(tableSeats)
+      .where(and(eq(tableSeats.tableId, this.table.id), eq(tableSeats.userId, userId)));
+    this.players = this.players.filter((player) => player.userId !== userId);
+  }
+
+  /**
+   * Боты держат пустые места, пока за столом меньше двух живых игроков.
+   * Как только второй человек сел — боты уходят целиком.
+   */
+  async syncBots(db: Db): Promise<void> {
+    // Боты выключены по умолчанию: играют только живые люди.
+    if (this.isHandInProgress) return;
+
+    // Боты выключены: убираем всех, кто ещё сидит с прошлых раздач.
+    if (process.env.BOTS_ENABLED !== 'true') {
+      for (const bot of this.players.filter((player) => player.isBot)) {
+        await this.removeSeat(db, bot.userId);
+      }
+      return;
+    }
+
+    if (this.humanCount >= 2) {
+      for (const bot of this.players.filter((player) => player.isBot)) {
+        await this.removeSeat(db, bot.userId);
+      }
+      return;
+    }
+
+    /**
+     * Меньше двух людей: одно место держим свободным, чтобы второй игрок
+     * сел мгновенно и не пришлось выдёргивать бота из идущей руки.
+     * Лишних ботов убираем — иначе стол окажется занят ботами целиком.
+     */
+    const target = this.table.maxSeats - 1;
+
+    while (this.players.length > target) {
+      const bot = [...this.players].reverse().find((player) => player.isBot);
+      if (!bot) break;
+      await this.removeSeat(db, bot.userId);
+    }
+
+    if (this.players.length >= target) return;
+
+    const botIds = await ensureBots(db);
+    for (const botId of botIds) {
+      if (this.players.length >= target) break;
+      if (this.players.some((player) => player.userId === botId)) continue;
+      await this.sitBot(db, botId, this.table.bigBlind * 100);
+    }
+  }
+
+  /** Начать раздачу. Требует минимум двух игроков с фишками. */
+  async startHand(db: Db): Promise<void> {
+    return this.runExclusive(async () => {
+      await this.startHandUnlocked(db);
+    });
+  }
+
+  private async startHandUnlocked(db: Db): Promise<void> {
+    if (this.isHandInProgress) throw conflict('hand_in_progress', 'Раздача уже идёт');
+
+    const active = this.players.filter(
+      (player) => player.status === 'occupied' && player.stack > 0,
+    );
+    if (active.length < 2) {
+      throw badRequest('not_enough_players', 'Нужно минимум два игрока с фишками');
+    }
+
+    const seats: SeatBootstrapConfig[] = active.map((player) => ({
+      playerId: player.userId,
+      seatIndex: player.seatIndex,
+      stack: player.stack,
+    }));
+
+    this.handNumber += 1;
+    const config = buildConfig(this.table);
+
+    // Раздача холд-карт: движок сам этого не делает в живом состоянии.
+    const bootstrapped = bootstrapSession(config, seats, { deck: shuffledDeck() });
+    const dealt = dealHoleCards(
+      bootstrapped,
+      active.map((player) => player.userId),
+    );
+
+    this.manager = SessionManager.resume({
+      sessionId: randomUUID(),
+      config,
+      runtimeContext: { mode: 'live' },
+      initialSnapshot: toSnapshotEnvelope(dealt.session.activeSnapshot),
+      events: [],
+      metrics: dealt.session.metrics,
+      channels: dealt.session.channels,
+      hooks: {},
+    });
+
+    const inserted = await db
+      .insert(hands)
+      .values({
+        tableId: this.table.id,
+        handNumber: this.handNumber,
+        initialSnapshot: toSnapshotEnvelope(dealt.session.activeSnapshot) as never,
+        // Без этого контекста руку нельзя восстановить после перезапуска:
+        // улицы и шоудаун считает менеджер, а не журнал событий.
+        engineState: {
+          config,
+          runtimeContext: { mode: 'live' },
+          metrics: dealt.session.metrics,
+          channels: dealt.session.channels,
+        } as never,
+        startedAt: new Date(),
+      })
+      .returning({ id: hands.id });
+
+    this.handStartStacks = new Map(this.players.map((player) => [player.userId, player.stack]));
+
+    const hand = inserted[0];
+    if (!hand) throw new Error('не удалось создать запись руки');
+    this.handId = hand.id;
+    // Новая раздача: вскрытые карты и комбинации прошлой руки больше не показываем.
+    this.lastTableau = undefined;
+    this.seq += 1;
+  }
+
+  /** Действие игрока. Возвращает стадию после действия. */
+  async act(
+    db: Db,
+    userId: string,
+    action: PlayerAction,
+  ): Promise<{ stage: string; finished: boolean }> {
+    return this.runExclusive(() => this.actUnlocked(db, userId, action));
+  }
+
+  private async actUnlocked(
+    db: Db,
+    userId: string,
+    action: PlayerAction,
+  ): Promise<{ stage: string; finished: boolean }> {
+    const manager = this.manager;
+    if (!manager || !this.handId) throw conflict('no_active_hand', 'Раздача не идёт');
+
+    const decision = selectDecisionContext(manager.session);
+    if (decision.actor !== userId) {
+      throw conflict('not_your_turn', 'Сейчас не ваш ход');
+    }
+
+    const intent: TurnIntent = {
+      id: randomUUID(),
+      actor: userId,
+      requested: action,
+      origin: 'ui',
+      issuedAt: Date.now(),
+      expectedSnapshotVersion: manager.session.activeSnapshot.index,
+    };
+
+    const result = await manager.applyIntent(intent);
+    if (result.validation.kind !== 'accepted') {
+      throw badRequest('illegal_action', result.validation.reason);
+    }
+
+    const eventIndex = manager.eventLog.length - 1;
+    await db.insert(handEvents).values({
+      handId: this.handId,
+      eventIndex,
+      payload: toTurnEventEnvelope(result.validation.event) as never,
+    });
+
+    this.seq += 1;
+
+    const stage = manager.session.activeSnapshot.hand.stage;
+    const finished = stage === 'settled' || stage === 'showdown';
+
+    if (stage === 'settled') {
+      await this.finishHand(db);
+      // Раздача закрыта: убираем тех, кто нажал «Выйти» во время неё.
+      await this.flushLeavingPlayers(db);
+      // Конец раздачи — единственный безопасный момент убрать или добрать ботов.
+      // Делаем это здесь, а не только в рассылке: за столом может не быть
+      // ни одного открытого сокета, и тогда боты остались бы навсегда.
+      await this.syncBots(db);
+    }
+
+    return { stage, finished };
+  }
+
+  /**
+   * Закрытие руки: рейк, пересчёт стеков, запись итогов.
+   *
+   * Рейк снимается с выплат победителям и сгорает: фишки уходят со стола
+   * и в кошельки не возвращаются. В `hands.rake` остаётся след для отчёта.
+   */
+  private async finishHand(db: Db): Promise<void> {
+    const manager = this.manager;
+    const handId = this.handId;
+    if (!manager || !handId) return;
+
+    const snapshot = manager.session.activeSnapshot;
+    const payouts = snapshot.hand.payouts?.entries ?? [];
+    const pot = payouts.reduce((sum, entry) => sum + entry.amount, 0);
+    const sawFlop = Boolean(snapshot.cards.community.flop);
+    const rake = computeRake(pot, this.table.bigBlind, sawFlop);
+
+    // Кто вскрылся: движок перечисляет оценённые руки на шоудауне.
+    const showdownIds = new Set(
+      (snapshot.hand.showdown?.evaluatedHands ?? []).map((hand) => hand.playerId),
+    );
+    const revealed: Record<string, readonly string[]> = {};
+    const ranks: Record<string, { rankClass: string; bestFive: readonly string[] }> = {};
+    for (const evaluated of snapshot.hand.showdown?.evaluatedHands ?? []) {
+      const hole = snapshot.cards.holeCards[evaluated.playerId];
+      if (hole && hole.length > 0) revealed[evaluated.playerId] = hole;
+      ranks[evaluated.playerId] = {
+        rankClass: evaluated.rankClass,
+        bestFive: evaluated.bestFive,
+      };
+    }
+
+    this.lastTableau = {
+      community: snapshot.cards.community,
+      holeCards: { ...snapshot.cards.holeCards },
+      revealed,
+      ranks,
+    };
+
+    // Рейк снимаем последовательно с выплат: сумма всегда сходится точно.
+    let remainingRake = rake;
+    const creditByPlayer = new Map<string, number>();
+    for (const entry of payouts) {
+      let amount = entry.amount;
+      if (remainingRake > 0) {
+        const taken = Math.min(remainingRake, amount);
+        amount -= taken;
+        remainingRake -= taken;
+      }
+      creditByPlayer.set(entry.playerId, (creditByPlayer.get(entry.playerId) ?? 0) + amount);
+    }
+
+    // Стеки после раздачи: движок уже начислил выигрыш, вычитаем рейк.
+    const view = selectTableView(manager.session);
+    for (const seat of view.seats) {
+      if (!seat.playerId) continue;
+      const player = this.playerOf(seat.playerId);
+      if (!player) continue;
+      const gross = payouts.find((entry) => entry.playerId === seat.playerId)?.amount ?? 0;
+      const net = creditByPlayer.get(seat.playerId) ?? 0;
+      const rakeShare = gross - net;
+      player.stack = Math.max(0, seat.stack - rakeShare);
+    }
+
+    await db
+      .update(hands)
+      .set({
+        pot,
+        rake,
+        board: snapshot.cards.community as never,
+        endedAt: new Date(),
+      })
+      .where(eq(hands.id, handId));
+
+    // Журнал рейка: фиксируем каждую раздачу, даже если рейк нулевой.
+    const cap = RAKE_CAP_BB * this.table.bigBlind;
+    await db
+      .insert(rakeEntries)
+      .values({
+        handId,
+        tableId: this.table.id,
+        pot,
+        amount: rake,
+        bigBlind: this.table.bigBlind,
+        cap,
+        capped: rake >= cap && cap > 0,
+        sawFlop,
+      })
+      .onConflictDoNothing();
+
+    for (const player of this.players) {
+      await db
+        .update(tableSeats)
+        .set({ stack: player.stack })
+        .where(
+          and(eq(tableSeats.tableId, this.table.id), eq(tableSeats.userId, player.userId)),
+        );
+    }
+
+    // Участники руки: результат и карты. По ним строится история и статистика,
+    // поэтому пишем в отдельную таблицу, а не ищем по JSONB снапшота.
+    const participantRows = this.players
+      .filter((player) => !player.isBot)
+      .map((player) => {
+        const start = this.handStartStacks.get(player.userId) ?? 0;
+        const hole = snapshot.cards.holeCards[player.userId];
+        return {
+          handId,
+          userId: player.userId,
+          seatIndex: player.seatIndex,
+          net: player.stack - start,
+          holeCards: (hole ?? null) as never,
+          revealed: showdownIds.has(player.userId),
+        };
+      });
+
+    if (participantRows.length > 0) {
+      await db.insert(handPlayers).values(participantRows).onConflictDoNothing();
+    }
+
+    this.lastResult = {
+      handId,
+      handNumber: this.handNumber,
+      pot,
+      rake,
+      sawFlop,
+      showdown: Boolean(snapshot.hand.showdown),
+      payouts: payouts.map((entry) => ({ playerId: entry.playerId, amount: entry.amount })),
+      revealed,
+    };
+
+    this.manager = undefined;
+    this.handId = undefined;
+  }
+
+  /** Срез стола для конкретного игрока: чужие карты не отдаются. */
+  viewFor(userId: string): {
+    table: TableRow;
+    seats: readonly {
+      seatIndex: number;
+      userId: string;
+      stack: number;
+      status: string;
+      isActor: boolean;
+    }[];
+    stage: string | null;
+    potTotal: number;
+    board: unknown;
+    holeCards: readonly string[] | null;
+    actor: string | null;
+    /** Версия снапшота: клиент возвращает её с действием для защиты от повторов. */
+    version: number;
+    /** Сквозной номер изменения стола: меняется на каждой раздаче и каждом действии. */
+    seq: number;
+    actions: readonly { type: string; amount?: number; min?: number; max?: number }[];
+  } {
+    if (!this.manager) {
+      return {
+        table: this.table,
+        seats: this.players.map((player) => ({
+          seatIndex: player.seatIndex,
+          userId: player.userId,
+          stack: player.stack,
+          status: player.status,
+          isActor: false,
+        })),
+        stage: null,
+        potTotal: 0,
+        board: null,
+        holeCards: null,
+        actor: null,
+        version: 0,
+        seq: this.seq,
+        actions: [],
+      };
+    }
+
+    const view = selectTableView(this.manager.session);
+    const decision = selectDecisionContext(this.manager.session);
+    const holeCards = this.manager.session.activeSnapshot.cards.holeCards[userId] ?? null;
+
+    return {
+      table: this.table,
+      seats: view.seats
+        .filter((seat) => seat.playerId !== undefined)
+        .map((seat) => ({
+          seatIndex: seat.seatIndex,
+          userId: seat.playerId ?? '',
+          stack: seat.stack,
+          status: seat.status,
+          isActor: decision.actor === seat.playerId,
+        })),
+      stage: view.handStage,
+      potTotal: view.potTotal,
+      board: view.board,
+      holeCards: holeCards as readonly string[] | null,
+      actor: decision.actor ?? null,
+      version: this.snapshotVersion,
+      seq: this.seq,
+      actions: decision.availableActions
+        .filter((option) => !option.disabled)
+        .map((option) => ({
+          type: option.type,
+          ...('amount' in option ? { amount: option.amount } : {}),
+          ...('min' in option ? { min: option.min } : {}),
+          ...('max' in option ? { max: option.max } : {}),
+        })),
+    };
+  }
+
+  /**
+   * Срез для клиента: все места стола, включая пустые, плюс флаги паса и олл-ина.
+   * Клиенту нужно рисовать шесть позиций всегда, иначе стол «прыгает».
+   */
+  /**
+   * Карты всех участников для режима бога. Пусто, если режим выключен
+   * или раздача не идёт — наружу это уходит только самому админу.
+   */
+  private godCardsFor(
+    userId: string,
+    snapshot: { cards: { holeCards: Record<string, readonly string[] | null> } } | undefined,
+  ): Record<string, readonly string[]> {
+    if (!snapshot || !TableRuntime.godUsers.has(userId)) return {};
+
+    const cards: Record<string, readonly string[]> = {};
+    for (const [playerId, hole] of Object.entries(snapshot.cards.holeCards)) {
+      if (hole && hole.length > 0) cards[playerId] = hole;
+    }
+    return cards;
+  }
+
+  clientView(userId: string): ClientTableView {
+    const base = this.viewFor(userId);
+    const snapshot = this.manager?.session.activeSnapshot;
+    const engineView = this.manager ? selectTableView(this.manager.session) : null;
+
+    const folded = snapshot ? collectFoldedPlayers(snapshot.hand) : new Set<string>();
+    const allIn = snapshot ? collectAllInPlayers(snapshot) : new Set<string>();
+
+    /**
+     * Ставки «перед игроком» — только текущая улица. Движок отдаёт
+     * накопительный вклад за всю руку, из-за этого фишки висели перед
+     * игроками и на флопе, хотя уже лежали в банке.
+     */
+    const roundContributions = new Map<string, number>();
+    if (snapshot) {
+      const round = snapshot.hand.bettingRounds.at(-1);
+      for (const turn of round?.turns ?? []) {
+        roundContributions.set(
+          turn.actor,
+          (roundContributions.get(turn.actor) ?? 0) + turn.contribution,
+        );
+      }
+      // Блайнды уже записаны в ходы круга патчем движка — второй раз не считаем.
+    }
+
+    // Последнее действие каждого игрока в текущей руке: подпись под ником.
+    const lastActions = new Map<string, { type: string; amount: number | null }>();
+    if (snapshot) {
+      for (const round of snapshot.hand.bettingRounds) {
+        for (const turn of round.turns) {
+          if (turn.action.type === 'post-blind' || turn.action.type === 'post-ante') continue;
+          lastActions.set(turn.actor, {
+            type: turn.action.type,
+            amount: 'amount' in turn.action && typeof turn.action.amount === 'number'
+              ? turn.action.amount
+              : null,
+          });
+        }
+      }
+    }
+
+    const seats: SeatView[] = [];
+    for (let index = 0; index < this.table.maxSeats; index += 1) {
+      const player = this.players.find((entry) => entry.seatIndex === index);
+
+      if (!player) {
+        seats.push({
+          seatIndex: index,
+          userId: null,
+          nickname: null,
+          stack: 0,
+          isActor: false,
+          isFolded: false,
+          isAllIn: false,
+          isSelf: false,
+          isBot: false,
+          isSittingOut: false,
+          lastAction: null,
+          contribution: 0,
+        });
+        continue;
+      }
+
+      const engineSeat = engineView?.seats.find((seat) => seat.playerId === player.userId);
+
+      seats.push({
+        seatIndex: index,
+        userId: player.userId,
+        nickname: player.nickname,
+        stack: engineSeat?.stack ?? player.stack,
+        isActor: base.actor === player.userId,
+        isFolded: folded.has(player.userId),
+        isAllIn: allIn.has(player.userId),
+        isSelf: player.userId === userId,
+        isBot: player.isBot,
+        isSittingOut: player.status === 'sitting_out',
+        lastAction: lastActions.get(player.userId) ?? null,
+        contribution: roundContributions.get(player.userId) ?? 0,
+      });
+    }
+
+    const community = snapshot?.cards.community ?? this.lastTableau?.community;
+    const blinds = snapshot?.hand.blinds;
+    const ownCards =
+      base.holeCards ?? this.lastTableau?.holeCards[userId] ?? null;
+
+    return {
+      table: base.table,
+      seats,
+      dealerSeat: engineView?.dealerButton ?? null,
+      smallBlindPlayerId: blinds?.smallBlind?.playerId ?? null,
+      bigBlindPlayerId: blinds?.bigBlind?.playerId ?? null,
+      stage: base.stage,
+      potTotal: base.potTotal,
+      board: {
+        flop: community?.flop ?? null,
+        turn: community?.turn ?? null,
+        river: community?.river ?? null,
+      },
+      holeCards: ownCards,
+      // Вскрытые карты и комбинации принадлежат только что закрытой руке.
+      // В идущей раздаче их быть не должно, иначе старые карты висят поверх рубашек.
+      godCards: this.godCardsFor(userId, snapshot),
+      revealed: snapshot ? {} : (this.lastTableau?.revealed ?? {}),
+      handRanks: snapshot ? {} : (this.lastTableau?.ranks ?? {}),
+      actor: base.actor,
+      version: base.version,
+      seq: base.seq,
+      actions: base.actions,
+      inHand: this.manager !== undefined,
+    };
+  }
+}
+
+export interface SeatView {
+  seatIndex: number;
+  userId: string | null;
+  nickname: string | null;
+  stack: number;
+  isActor: boolean;
+  isFolded: boolean;
+  isAllIn: boolean;
+  isSelf: boolean;
+  isBot: boolean;
+  /** Игрок на сидауте: место занято, но новые руки не играет. */
+  isSittingOut: boolean;
+  /** Последнее действие в руке — показываем под ником. */
+  lastAction: { type: string; amount: number | null } | null;
+  contribution: number;
+}
+
+export interface ClientTableView {
+  table: TableRow;
+  seats: SeatView[];
+  dealerSeat: number | null;
+  smallBlindPlayerId: string | null;
+  bigBlindPlayerId: string | null;
+  stage: string | null;
+  potTotal: number;
+  board: {
+    flop: readonly string[] | null;
+    turn: string | null;
+    river: string | null;
+  };
+  holeCards: readonly string[] | null;
+  /** Вскрытые карты соперников: заполняется на шоудауне и живёт до новой раздачи. */
+  revealed: Record<string, readonly string[]>;
+  /** Карты соперников: заполняется только для включившего режим бога. */
+  godCards: Record<string, readonly string[]>;
+  /** Комбинации участников вскрытия: «стрит», «две пары» и т.д. */
+  handRanks: Record<string, { rankClass: string; bestFive: readonly string[] }>;
+  actor: string | null;
+  version: number;
+  seq: number;
+  actions: readonly { type: string; amount?: number; min?: number; max?: number }[];
+  inHand: boolean;
+}
+
+/** Загруженный стол по идентификатору (с кешем в памяти процесса). */
+export async function getTableRuntime(tableId: string): Promise<TableRuntime> {
+  const db = await getDb();
+  return TableRuntime.load(db, tableId);
+}
+
+/** Текущие стеки: нужны приёмке и отчётам. */
+export async function tableStacks(tableId: string): Promise<SeatedPlayer[]> {
+  const runtime = await getTableRuntime(tableId);
+  return [...runtime.seatedPlayers];
+}

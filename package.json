@@ -1,0 +1,32 @@
+{
+  "name": "club-poker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:server": "pnpm --filter @club/server dev",
+    "dev:web": "pnpm --filter @club/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter @club/server db:migrate",
+    "db:reset": "pnpm --filter @club/server db:reset",
+    "verify": "pnpm --filter @club/server verify",
+    "verify:auth": "pnpm --filter @club/server verify:auth",
+    "verify:wallet": "pnpm --filter @club/server verify:wallet",
+    "verify:table": "pnpm --filter @club/server verify:table",
+    "verify:realtime": "pnpm --filter @club/server verify:realtime",
+    "verify:tableapi": "pnpm --filter @club/server verify:tableapi",
+    "test:betting": "pnpm --filter @club/server test:betting",
+    "create-admin": "pnpm --filter @club/server create-admin",
+    "invite": "pnpm --filter @club/server invite",
+    "seed": "pnpm --filter @club/server seed",
+    "table:clear": "pnpm --filter @club/server table:clear"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

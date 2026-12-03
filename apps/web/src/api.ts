@@ -1,0 +1,501 @@
+export type Role = 'player' | 'admin' | 'super_admin';
+export type VerificationStatus = 'unverified' | 'verified' | 'rejected';
+
+export interface PublicUser {
+  id: string;
+  nickname: string;
+  role: Role;
+  status: 'active' | 'blocked';
+  verificationStatus: VerificationStatus;
+  createdAt: string;
+  consentAt: string | null;
+  consentVersion: string | null;
+  lastLoginAt: string | null;
+}
+
+export interface Wallet {
+  userId: string;
+  balance: number;
+  version: number;
+}
+
+export interface LedgerEntry {
+  id: number;
+  delta: number;
+  balanceAfter: number;
+  reason: string;
+  note: string | null;
+  adminId: string | null;
+  createdAt: string;
+}
+
+export interface AdminUser {
+  id: string;
+  nickname: string;
+  role: string;
+  verificationStatus: string;
+  balance: number;
+  createdAt: string;
+}
+
+export interface HandSummary {
+  id: string;
+  handNumber: number;
+  tableName: string;
+  smallBlind: number;
+  bigBlind: number;
+  startedAt: string;
+  pot: number;
+  rake: number;
+  board: { flop?: string[]; turn?: string; river?: string } | null;
+  net: number;
+  holeCards: string[] | null;
+}
+
+export interface HandStats {
+  hands: number;
+  net: number;
+  wins: number;
+  losses: number;
+  biggestPot: number;
+  totalRake: number;
+}
+
+export interface HandPlayerView {
+  userId: string;
+  nickname: string;
+  seatIndex: number;
+  net: number;
+  isSelf: boolean;
+  holeCards: string[] | null;
+  revealed: boolean;
+}
+
+export interface HandActionView {
+  index: number;
+  actor: string | null;
+  type: string | null;
+  amount: number | null;
+  contribution: number | null;
+}
+
+export interface HandDetailData {
+  hand: {
+    id: string;
+    handNumber: number;
+    tableName: string;
+    smallBlind: number;
+    bigBlind: number;
+    startedAt: string;
+    endedAt: string | null;
+    pot: number;
+    rake: number;
+    board: { flop?: string[]; turn?: string; river?: string } | null;
+  };
+  players: HandPlayerView[];
+  myNet: number;
+  actions: HandActionView[];
+}
+
+export interface AdminPlayerRow {
+  id: string;
+  nickname: string;
+  role: Role;
+  createdAt: string;
+  balance: number;
+  seated: boolean;
+}
+
+export interface AdminAuditRow {
+  id: string;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  payload: unknown;
+  createdAt: string;
+  actor: string | null;
+}
+
+export interface AdminReportRow {
+  day: string;
+  hands: number;
+  pot: number;
+  rake: number;
+}
+
+export interface AdminReport {
+  days: number;
+  daily: AdminReportRow[];
+  totals: { hands: number; pot: number; rake: number; players: number };
+}
+
+export interface InviteRow {
+  code: string;
+  expiresAt: string | null;
+  usedAt: string | null;
+  usedBy: string | null;
+  note: string | null;
+}
+
+export interface RakeDay {
+  day: string;
+  amount: number;
+  hands: number;
+}
+
+export interface RakeEntryView {
+  id: string;
+  handId: string;
+  tableName: string;
+  pot: number;
+  amount: number;
+  capped: boolean;
+  sawFlop: boolean;
+  createdAt: string;
+}
+
+export interface RakeReport {
+  days: number;
+  range: { from: string; to: string };
+  allTime: { amount: number; hands: number };
+  totals: { amount: number; hands: number; capped: number; noFlop: number; pot: number };
+  daily: RakeDay[];
+  byTable: Array<{ tableId: string; name: string; amount: number; hands: number }>;
+  recent: RakeEntryView[];
+}
+
+export interface TournamentSummary {
+  id: string;
+  name: string;
+  status: 'draft' | 'announced' | 'registration' | 'running' | 'finished';
+  buyin: number;
+  startingStack: number;
+  startsAt: string | null;
+  levelSeconds: number;
+  rebuysAllowed: number;
+  rakePercent: number;
+  lateRegUntilLevel: number;
+  entries: number;
+  startingBb: number;
+}
+
+export interface AdminTournamentRow {
+  id: string;
+  name: string;
+  status: 'draft' | 'announced' | 'registration' | 'running' | 'finished';
+  buyin: number;
+  startingStack: number;
+  startsAt: string | null;
+  rebuysAllowed: number;
+  rakePercent: number;
+  maxEntries: number | null;
+  entries: number;
+}
+
+export interface AuthConfig {
+  registrationMode: 'invite' | 'open';
+  consentVersion: string;
+}
+
+export interface MyTableSummary {
+  tableId: string;
+  name: string;
+  stack: number;
+  sittingOut: boolean;
+}
+
+export interface TableSummary {
+  id: string;
+  name: string;
+  smallBlind: number;
+  bigBlind: number;
+  minBuyin: number;
+  maxBuyin: number;
+  maxSeats: number;
+  seated: number;
+  waitlist: number;
+  myWaitlistPosition: number | null;
+}
+
+export interface TablesResponse {
+  tables: TableSummary[];
+  myTable: { tableId: string; stack: number } | null;
+  myTables: MyTableSummary[];
+}
+
+export interface ActionOption {
+  type: string;
+  amount?: number;
+  min?: number;
+  max?: number;
+}
+
+export interface SeatView {
+  seatIndex: number;
+  userId: string | null;
+  nickname: string | null;
+  stack: number;
+  isActor: boolean;
+  isFolded: boolean;
+  isAllIn: boolean;
+  isSelf: boolean;
+  isBot: boolean;
+  /** Игрок на сидауте: место занято, новые руки не играет. */
+  isSittingOut: boolean;
+  /** Последнее действие в руке. */
+  lastAction: { type: string; amount: number | null } | null;
+  contribution: number;
+}
+
+export interface ClientTableView {
+  table: { id: string; name: string; smallBlind: number; bigBlind: number; maxSeats: number };
+  seats: SeatView[];
+  dealerSeat: number | null;
+  smallBlindPlayerId: string | null;
+  bigBlindPlayerId: string | null;
+  stage: string | null;
+  potTotal: number;
+  board: {
+    flop: readonly string[] | null;
+    turn: string | null;
+    river: string | null;
+  };
+  holeCards: readonly string[] | null;
+  revealed: Record<string, readonly string[]>;
+  handRanks: Record<string, { rankClass: string; bestFive: readonly string[] }>;
+  /** Карты соперников: приходят только супер-админу в режиме бога. */
+  godCards: Record<string, readonly string[]>;
+  actor: string | null;
+  version: number;
+  seq: number;
+  actions: readonly ActionOption[];
+  inHand: boolean;
+}
+
+export interface PresenceEntry {
+  userId: string;
+  nickname: string;
+  stack: number;
+  online: boolean;
+}
+
+export interface TableStatePayload {
+  tableId: string;
+  view: ClientTableView;
+  presence: PresenceEntry[];
+  deadline: number | null;
+  serverTime: number;
+  lastHand: {
+    handId: string;
+    handNumber: number;
+    pot: number;
+    rake: number;
+    sawFlop: boolean;
+    showdown: boolean;
+    payouts: readonly { playerId: string; amount: number }[];
+    revealed: Record<string, readonly string[]>;
+  } | null;
+}
+
+export class ApiClientError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly details?: unknown;
+
+  constructor(code: string, status: number, message: string, details?: unknown) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+interface ErrorBody {
+  error?: string;
+  message?: string;
+  details?: unknown;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    ...(init.body ? { 'content-type': 'application/json' } : {}),
+    ...((init.headers as Record<string, string> | undefined) ?? {}),
+  };
+
+  const response = await fetch(path, { ...init, credentials: 'include', headers });
+
+  if (response.status === 204) return undefined as T;
+
+  const text = await response.text();
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = undefined;
+  }
+
+  if (!response.ok) {
+    const body = (data ?? {}) as ErrorBody;
+    throw new ApiClientError(
+      body.error ?? 'http_error',
+      response.status,
+      body.message ?? `Ошибка ${response.status}`,
+      body.details,
+    );
+  }
+
+  return data as T;
+}
+
+export const api = {
+  getConfig: () => request<AuthConfig>('/api/auth/config'),
+
+  me: () => request<{ user: PublicUser }>('/api/auth/me'),
+
+  login: (nickname: string, password: string) =>
+    request<{ user: PublicUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ nickname, password }),
+    }),
+
+  register: (input: {
+    nickname: string;
+    password: string;
+    inviteCode?: string;
+    consent: boolean;
+  }) =>
+    request<{ user: PublicUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+
+  getWallet: () => request<{ wallet: Wallet }>('/api/wallet'),
+
+  getLedger: () => request<{ entries: LedgerEntry[] }>('/api/wallet/ledger'),
+
+  searchUsers: (query: string) =>
+    request<{ users: AdminUser[] }>(`/api/admin/users?query=${encodeURIComponent(query)}`),
+
+  credit: (input: { userId: string; amount: number; note?: string }) =>
+    request<{ wallet: Wallet; user: { id: string; nickname: string } }>(
+      '/api/admin/wallet/credit',
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+
+  debit: (input: { userId: string; amount: number; note?: string }) =>
+    request<{ wallet: Wallet; user: { id: string; nickname: string } }>(
+      '/api/admin/wallet/debit',
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+
+  getTables: () => request<TablesResponse>('/api/tables'),
+
+  getTable: (tableId: string) => request<{ view: ClientTableView }>(`/api/tables/${tableId}`),
+
+  sit: (tableId: string, amount: number) =>
+    request<{ stack: number; seatIndex: number }>(`/api/tables/${tableId}/sit`, {
+      method: 'POST',
+      body: JSON.stringify({ amount }),
+    }),
+
+  stand: (tableId: string) =>
+    request<{ returned: number }>(`/api/tables/${tableId}/stand`, { method: 'POST' }),
+
+  leave: (tableId: string) =>
+    request<{ immediate: boolean }>(`/api/tables/${tableId}/leave`, { method: 'POST' }),
+
+  /** Админка: игроки, аудит, отчёт, инвайты, роли. */
+  getAdminPlayers: (search: string) =>
+    request<{ players: AdminPlayerRow[] }>(
+      `/api/admin/players?search=${encodeURIComponent(search)}`,
+    ),
+
+  getAdminAudit: () => request<{ entries: AdminAuditRow[] }>('/api/admin/audit?limit=60'),
+
+  /** Админка: турниры и правка с обязательной причиной. */
+  getAdminTournaments: () =>
+    request<{ tournaments: AdminTournamentRow[] }>('/api/admin/tournaments'),
+
+  updateTournament: (
+    tournamentId: string,
+    patch: {
+      reason: string;
+      startsAt?: string | null;
+      status?: string;
+      hidden?: boolean;
+      buyin?: number;
+      startingStack?: number;
+      levelSeconds?: number;
+      rebuysAllowed?: number;
+      rakePercent?: number;
+    },
+  ) =>
+    request<{ id: string; updated: string[] }>(`/api/admin/tournaments/${tournamentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  /** Полный лог рейка для супер-админа. */
+  getRake: (params: { days?: number; from?: string; to?: string }) => {
+    const search = new URLSearchParams();
+    if (params.days) search.set('days', String(params.days));
+    if (params.from) search.set('from', params.from);
+    if (params.to) search.set('to', params.to);
+    return request<RakeReport>(`/api/admin/rake?${search.toString()}&limit=40`);
+  },
+  getAdminReport: (days: number) =>
+    request<AdminReport>(`/api/admin/report?days=${days}`),
+
+  getInvites: () => request<{ invites: InviteRow[] }>('/api/admin/invites'),
+
+  createInvites: (count: number, expiresInDays: number | null) =>
+    request<{ invites: InviteRow[] }>('/api/admin/invites', {
+      method: 'POST',
+      body: JSON.stringify({ count, expiresInDays }),
+    }),
+
+  setUserRole: (userId: string, role: 'player' | 'admin') =>
+    request<{ userId: string; role: string }>(`/api/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
+  /** Анонсы турниров для лобби. */
+  getTournaments: () => request<{ tournaments: TournamentSummary[] }>('/api/tournaments'),
+  /** История рук: список и разбор одной руки. */
+  getHands: (params: { limit?: number; offset?: number; result?: 'all' | 'win' | 'lose' }) => {
+    const search = new URLSearchParams();
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.offset) search.set('offset', String(params.offset));
+    if (params.result) search.set('result', params.result);
+    return request<{ hands: HandSummary[]; stats: HandStats; paging: { limit: number; offset: number } }>(
+      `/api/hands?${search.toString()}`,
+    );
+  },
+
+  getHand: (handId: string) => request<HandDetailData>(`/api/hands/${handId}`),
+  /** Лист ожидания: встать в очередь или выйти из неё. */
+  setWaitlist: (tableId: string, join: boolean) =>
+    request<{ waitlist: number }>(`/api/tables/${tableId}/waitlist`, {
+      method: 'POST',
+      body: JSON.stringify({ join }),
+    }),
+
+  /** Сидаут: сохранить место, но не получать новые раздачи. */
+  setSittingOut: (tableId: string, sittingOut: boolean) =>
+    request<{ sittingOut: boolean }>(`/api/tables/${tableId}/sit-out`, {
+      method: 'POST',
+      body: JSON.stringify({ sittingOut }),
+    }),
+
+  /** Режим бога: карты соперников, только для супер-админа. */
+  setGodMode: (tableId: string, enabled: boolean) =>
+    request<{ enabled: boolean }>(`/api/tables/${tableId}/god`, {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
+
+  startHand: (tableId: string) =>
+    request<{ ok: boolean }>(`/api/tables/${tableId}/start`, { method: 'POST' }),
+};
