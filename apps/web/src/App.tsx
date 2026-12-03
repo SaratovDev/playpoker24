@@ -85,6 +85,9 @@ export function App(): React.JSX.Element {
       <TableScreen
         user={screen.user}
         tableId={screen.tableId}
+        onOpenTournament={(tournamentId) =>
+          setScreen({ kind: 'tournament', user: screen.user, tournamentId })
+        }
         onLeave={() => {
           void route(screen.user);
         }}

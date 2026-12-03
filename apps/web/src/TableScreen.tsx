@@ -121,6 +121,7 @@ interface TableScreenProps {
   user: PublicUser;
   tableId: string;
   onLeave: () => void;
+  onOpenTournament?: (tournamentId: string) => void;
 }
 
 interface ActionAck {
@@ -129,7 +130,12 @@ interface ActionAck {
   message?: string;
 }
 
-export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React.JSX.Element {
+export function TableScreen({
+  user,
+  tableId,
+  onLeave,
+  onOpenTournament,
+}: TableScreenProps): React.JSX.Element {
   const [state, setState] = useState<TableStatePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -207,6 +213,10 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
   const isLandscape = view?.table.maxSeats === 9;
   const [portrait, setPortrait] = useState(false);
   const [tournamentState, setTournamentState] = useState<TournamentState | null>(null);
+  const [finishedResult, setFinishedResult] = useState<{
+    place: number | null;
+    prize: number;
+  } | null>(null);
   const seatedCount = view?.seats.filter((seat) => seat.userId !== null).length ?? 0;
   const bigBlind = view?.table.bigBlind ?? 10;
 
@@ -230,6 +240,13 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
       try {
         const state = await api.getTournamentState(tournamentId);
         if (!cancelled) setTournamentState(state);
+
+        if (state.status === 'finished') {
+          const overview = await api.getTournamentOverview(tournamentId);
+          if (!cancelled) {
+            setFinishedResult({ place: overview.myPlace, prize: overview.myPrize });
+          }
+        }
       } catch {
         // Часы ещё не запущены или турнир не идёт.
       }
@@ -447,6 +464,32 @@ export function TableScreen({ user, tableId, onLeave }: TableScreenProps): React
         </div>
       )}
 
+      {finishedResult && (
+        <div className="tournament-finish-overlay">
+          <div className="tournament-finish-card">
+            <p className="tournament-finish-kicker">Турнир завершён</p>
+            <p className="tournament-finish-place">
+              {finishedResult.place ? `${finishedResult.place} место` : 'Вне зачёта'}
+            </p>
+            <p className="tournament-finish-prize">
+              {finishedResult.prize > 0
+                ? `Приз ${formatChips(finishedResult.prize)} зачислен на баланс`
+                : 'Призовое место не оплачивается'}
+            </p>
+            <button
+              type="button"
+              className="btn btn-call"
+              onClick={() => {
+                const tournamentId = view?.table.tournamentId;
+                if (tournamentId && onOpenTournament) onOpenTournament(tournamentId);
+                else onLeave();
+              }}
+            >
+              Турнирная таблица
+            </button>
+          </div>
+        </div>
+      )}
       <header className="table-top">
         <div className="table-meta">
           <span className="table-name">{view?.table.name ?? 'Стол'}</span>

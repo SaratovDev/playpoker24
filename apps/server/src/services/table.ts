@@ -120,6 +120,7 @@ export class TableRuntime {
   /** Стеки на старте руки: нужны для чистого результата в истории. */
   private handStartStacks = new Map<string, number>();
   private handNumber = 0;
+  private dealerSeatIndex: number | null = null;
   private lastResult: HandResult | undefined;
 
   /**
@@ -498,6 +499,10 @@ export class TableRuntime {
 
   /** Выход: остаток возвращается в кошелёк. */
   async stand(db: Db, userId: string): Promise<number> {
+    if (this.table.kind === 'tournament') {
+      throw conflict('tournament_running', 'Из идущего турнира выйти нельзя');
+    }
+
     if (this.isHandInProgress) {
       throw conflict('hand_in_progress', 'Дождитесь конца раздачи');
     }
@@ -631,6 +636,21 @@ export class TableRuntime {
     });
   }
 
+  /** Следующий баттон: двигается по занятым местам от раздачи к раздаче. */
+  private nextDealerSeat(active: readonly { seatIndex: number }[]): number {
+    const seats = active.map((player) => player.seatIndex).sort((left, right) => left - right);
+    if (seats.length === 0) return 0;
+
+    const current = this.dealerSeatIndex;
+    if (current === null || !seats.includes(current)) {
+      this.dealerSeatIndex = seats[0]!;
+      return this.dealerSeatIndex;
+    }
+
+    const next = seats.find((seat) => seat > current) ?? seats[0]!;
+    this.dealerSeatIndex = next;
+    return next;
+  }
   private async startHandUnlocked(db: Db): Promise<void> {
     if (this.isHandInProgress) throw conflict('hand_in_progress', 'Раздача уже идёт');
 
@@ -661,7 +681,12 @@ export class TableRuntime {
     );
 
     // Раздача холд-карт: движок сам этого не делает в живом состоянии.
-    const bootstrapped = bootstrapSession(config, seats, { deck: shuffledDeck() });
+    const buttonIndex = this.nextDealerSeat(active);
+    const bootstrapped = bootstrapSession(config, seats, {
+      deck: shuffledDeck(),
+      buttonIndex,
+    });
+    this.dealerSeatIndex = buttonIndex;
     const dealt = dealHoleCards(
       bootstrapped,
       active.map((player) => player.userId),
@@ -912,6 +937,11 @@ export class TableRuntime {
               eq(tournamentEntries.userId, player.userId),
             ),
           );
+      }
+
+      // Выбывшие освобождают место: стол не должен держать пустые места.
+      for (const player of busted) {
+        await this.removeSeat(db, player.userId);
       }
 
       // Остался один игрок — турнир закончен: места и призы.

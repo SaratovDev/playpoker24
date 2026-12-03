@@ -250,5 +250,20 @@ export async function finishTournamentIfOver(
 
   stopClock(tournamentId);
 
+  // Столы турнира освобождаем полностью: игра окончена, места не нужны.
+  const tables = await db
+    .select({ id: pokerTables.id })
+    .from(pokerTables)
+    .where(eq(pokerTables.tournamentId, tournamentId));
+
+  for (const table of tables) {
+    await db.delete(tableSeats).where(eq(tableSeats.tableId, table.id));
+    await db
+      .update(pokerTables)
+      .set({ status: 'closed' })
+      .where(eq(pokerTables.id, table.id));
+    TableRuntime.forget(table.id);
+  }
+
   return { finished: true, places };
 }
