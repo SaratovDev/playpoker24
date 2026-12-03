@@ -731,6 +731,62 @@ export class TableRuntime {
     this.seq += 1;
   }
 
+  /**
+   * Страховка на случай, когда движок оставил руку без актора и без исхода:
+   * например, после паса, если у соперника олл-ин. Такая рука больше не
+   * двигается сама, поэтому доигрываем её здесь: отдаём банк единственному
+   * оставшемуся игроку и закрываем раздачу.
+   *
+   * Возвращает true, если руку удалось закрыть.
+   */
+  async settleIfStuck(db: Db): Promise<boolean> {
+    return this.runExclusive(async () => {
+      const manager = this.manager;
+      if (!manager || !this.handId) return false;
+      if (this.currentActor) return false;
+
+      const snapshot = manager.session.activeSnapshot as unknown as {
+        hand: { stage: string; payouts?: unknown };
+        pots: { main: { amount: number }; sides: Array<{ amount: number }> };
+        seating: { seats: Array<{ occupant?: { playerId?: string } | null; stack: number }> };
+      };
+
+      const stage = snapshot.hand.stage;
+      if (stage === 'settled' || stage === 'showdown') return false;
+
+      const folded = collectFoldedPlayers(snapshot.hand as never);
+      const contenders = snapshot.seating.seats.filter((seat) => {
+        const playerId = seat.occupant?.playerId;
+        return Boolean(playerId) && !folded.has(playerId!);
+      });
+
+// Разыгрывать олл-ин движок сам не умеет: ему нужен актор, а его нет.
+      // Оставляем руку как есть — этим займётся следующий проход (см. TODO в CONTEXT).
+      if (contenders.length !== 1) return false;
+      const winnerSeat = contenders[0]!;
+      const winnerId = winnerSeat.occupant!.playerId!;
+      const pot =
+        snapshot.pots.main.amount +
+        snapshot.pots.sides.reduce((sum, side) => sum + side.amount, 0);
+      if (pot <= 0) return false;
+
+      // Начисляем банк и помечаем руку как закрытую: дальнейшая запись
+      // результатов идёт обычным путём через finishHand.
+      winnerSeat.stack += pot;
+      snapshot.pots.main.amount = 0;
+      for (const side of snapshot.pots.sides) side.amount = 0;
+      snapshot.hand.stage = 'settled';
+      snapshot.hand.payouts = {
+        entries: [{ playerId: winnerId, amount: pot, potIds: ['main'] }],
+        rake: 0,
+      };
+
+      await this.finishHand(db);
+      await this.flushLeavingPlayers(db);
+      this.seq += 1;
+      return true;
+    });
+  }
   /** Действие игрока. Возвращает стадию после действия. */
   async act(
     db: Db,
@@ -778,6 +834,9 @@ export class TableRuntime {
 
     const stage = manager.session.activeSnapshot.hand.stage;
     const finished = stage === 'settled' || stage === 'showdown';
+    if (process.env.TABLE_DEBUG === 'true') {
+      console.error('[act]', userId.slice(0, 8), action.type, '→ stage', stage, '| actor', this.currentActor?.slice(0, 8) ?? '—', '| pot', manager.session.activeSnapshot.pots.main.amount);
+    }
 
     if (stage === 'settled') {
       await this.finishHand(db);

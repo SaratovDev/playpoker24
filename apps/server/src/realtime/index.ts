@@ -120,8 +120,11 @@ async function handleTurnTimeout(tableId: string, actor: string): Promise<void> 
     const db = await getDb();
     await runtime.act(db, actor, { type: 'fold' });
     await broadcastTable(tableId);
-  } catch {
+  } catch (cause) {
     // Игрок уже сходил или рука закрылась — молча выходим.
+    if (process.env.TABLE_DEBUG === 'true') {
+      console.error('[turn-timeout]', tableId, actor, cause instanceof Error ? cause.message : cause);
+    }
   }
 }
 
@@ -134,6 +137,16 @@ export async function broadcastTable(tableId: string): Promise<void> {
     runtime = await getTableRuntime(tableId);
   } catch {
     return;
+  }
+
+  // Зависшая рука (нет актора, но и не закрыта) доигрывается до рассылки.
+  if (runtime.isHandInProgress && !runtime.currentActor) {
+    try {
+      const db = await getDb();
+      await runtime.settleIfStuck(db);
+    } catch {
+      // Если не вышло — состояние просто уйдёт как есть.
+    }
   }
 
   const deadline = scheduleTurnTimer(tableId, runtime);
