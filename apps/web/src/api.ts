@@ -250,6 +250,26 @@ export interface TournamentOverview {
   tables: Array<{ id: string; name: string; seated: number; maxSeats: number }>;
 }
 
+export interface TournamentLevelInput {
+  level: number;
+  smallBlind: number;
+  bigBlind: number;
+  ante: number;
+}
+
+export interface CreateTournamentInput {
+  name: string;
+  buyin: number;
+  startingStack: number;
+  levelSeconds: number;
+  rebuysAllowed: number;
+  rakePercent: number;
+  lateRegUntilLevel: number;
+  maxEntries: number | null;
+  startsAt?: string | null;
+  levels: TournamentLevelInput[];
+}
+
 export interface AuthConfig {
   registrationMode: 'invite' | 'open';
   consentVersion: string;
@@ -483,6 +503,12 @@ export const api = {
 
   getAdminAudit: () => request<{ entries: AdminAuditRow[] }>('/api/admin/audit?limit=60'),
 
+  /** Создать турнир с полными настройками. */
+  createTournament: (input: CreateTournamentInput) =>
+    request<{ tournament: { id: string; name: string } }>('/api/admin/tournaments', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
   /** Админка: турниры и правка с обязательной причиной. */
   getAdminTournaments: () =>
     request<{ tournaments: AdminTournamentRow[] }>('/api/admin/tournaments'),

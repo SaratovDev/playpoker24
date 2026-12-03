@@ -4213,3 +4213,14 @@ input[type='range'] {
   margin-top: 14px;
   text-align: center;
 }
+
+/* �������: ����� �������� ������� */
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.admin-editor .field-row .field {
+  margin: 0;
+}

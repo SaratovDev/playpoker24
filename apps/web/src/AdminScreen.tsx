@@ -6,6 +6,7 @@ import {
   type AdminReport,
   type InviteRow,
   type AdminTournamentRow,
+  type CreateTournamentInput,
   type RakeReport,
   type PublicUser,
 } from './api';
@@ -49,6 +50,25 @@ function formatDay(value: string): string {
  * Админка клуба: оборот и рейк, игроки и касса, инвайты, журнал действий.
  * Всё, что раньше делалось из терминала, — здесь.
  */
+const STANDARD_LEVELS: ReadonlyArray<readonly [number, number]> = [
+  [50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600],
+  [400, 800], [500, 1000], [700, 1400], [1000, 2000], [1500, 3000],
+  [2000, 4000], [3000, 6000], [4000, 8000], [5000, 10000], [7000, 14000],
+  [10000, 20000], [15000, 30000],
+];
+
+function buildLevels(small: number, big: number) {
+  const first: Array<readonly [number, number]> = [[small, big]];
+  const rest = STANDARD_LEVELS.filter(([, bb]) => bb > big);
+  const last = STANDARD_LEVELS[STANDARD_LEVELS.length - 1]!;
+  const source = first.concat(rest.length > 0 ? rest : [last]);
+  return source.slice(0, 18).map(([sb, bb], index) => ({
+    level: index + 1,
+    smallBlind: sb,
+    bigBlind: bb,
+    ante: 0,
+  }));
+}
 export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('overview');
   const [report, setReport] = useState<AdminReport | null>(null);
@@ -63,6 +83,18 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
   const [editRake, setEditRake] = useState('');
   const [editLevelMinutes, setEditLevelMinutes] = useState('10');
   const [editHidden, setEditHidden] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createName, setCreateName] = useState('Новый турнир');
+  const [createBuyin, setCreateBuyin] = useState('250');
+  const [createStack, setCreateStack] = useState('20000');
+  const [createSb, setCreateSb] = useState('50');
+  const [createBb, setCreateBb] = useState('100');
+  const [createMinutes, setCreateMinutes] = useState('5');
+  const [createRebuys, setCreateRebuys] = useState('1');
+  const [createRake, setCreateRake] = useState('20');
+  const [createStatus, setCreateStatus] = useState('announced');
+  const [createStartsAt, setCreateStartsAt] = useState('');
+  const [createMax, setCreateMax] = useState('');
   const [players, setPlayers] = useState<AdminPlayerRow[] | null>(null);
   const [search, setSearch] = useState('');
   const [invites, setInvites] = useState<InviteRow[] | null>(null);
@@ -238,6 +270,32 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
     }
   }
 
+  async function submitCreateTournament(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      const input: CreateTournamentInput = {
+        name: createName.trim() || 'Новый турнир',
+        buyin: Number(createBuyin) || 250,
+        startingStack: Number(createStack) || 20000,
+        levelSeconds: (Number(createMinutes) || 5) * 60,
+        rebuysAllowed: Number(createRebuys) || 0,
+        rakePercent: Number(createRake) || 20,
+        lateRegUntilLevel: 0,
+        maxEntries: createMax ? Number(createMax) : null,
+        startsAt: createStartsAt ? new Date(createStartsAt).toISOString() : null,
+        levels: buildLevels(Number(createSb) || 50, Number(createBb) || 100),
+      };
+      await api.createTournament(input);
+      setNotice('Турнир создан');
+      setCreating(false);
+      await loadTournaments();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось создать турнир');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <main className="page admin-page">
       <header className="ultra-header">
@@ -433,7 +491,7 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
             <div className="mini-chart rake-chart">
               {(rake?.daily ?? []).map((row) => {
                 const max = Math.max(1, ...(rake?.daily ?? []).map((entry) => entry.amount));
-                return (
+  return (
                   <span
                     key={row.day}
                     className="mini-bar is-rake"
@@ -485,6 +543,154 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
       )}
       {tab === 'tournaments' && (
         <>
+          <button
+            type="button"
+            className="btn btn-call admin-wide"
+            onClick={() => {
+              setCreating(true);
+              setNotice(null);
+            }}
+          >
+            + Создать турнир
+          </button>
+
+          {creating && (
+            <section className="ultra-card admin-editor">
+              <p className="ultra-card-title">Новый турнир</p>
+
+              <label className="field">
+                <span className="field-label">Название</span>
+                <input
+                  className="input"
+                  value={createName}
+                  onChange={(event) => setCreateName(event.target.value)}
+                />
+              </label>
+
+              <div className="field-row">
+                <label className="field">
+                  <span className="field-label">Бай-ин</span>
+                  <input
+                    type="number"
+                    className="input"
+                    value={createBuyin}
+                    onChange={(event) => setCreateBuyin(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Стартовый стек</span>
+                  <input
+                    type="number"
+                    className="input"
+                    value={createStack}
+                    onChange={(event) => setCreateStack(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              <div className="field-row">
+                <label className="field">
+                  <span className="field-label">Блайнд SB</span>
+                  <input
+                    type="number"
+                    className="input"
+                    value={createSb}
+                    onChange={(event) => setCreateSb(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Блайнд BB</span>
+                  <input
+                    type="number"
+                    className="input"
+                    value={createBb}
+                    onChange={(event) => setCreateBb(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              <div className="field-row">
+                <label className="field">
+                  <span className="field-label">Раунд, минут</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="60"
+                    className="input"
+                    value={createMinutes}
+                    onChange={(event) => setCreateMinutes(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Ре-энтри</span>
+                  <input
+                    type="number"
+                    min="0"
+                    className="input"
+                    value={createRebuys}
+                    onChange={(event) => setCreateRebuys(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              <div className="field-row">
+                <label className="field">
+                  <span className="field-label">Рейк, %</span>
+                  <input
+                    type="number"
+                    className="input"
+                    value={createRake}
+                    onChange={(event) => setCreateRake(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Максимум участников</span>
+                  <input
+                    type="number"
+                    className="input"
+                    placeholder="без лимита"
+                    value={createMax}
+                    onChange={(event) => setCreateMax(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              <label className="field">
+                <span className="field-label">Статус</span>
+                <select
+                  className="input"
+                  value={createStatus}
+                  onChange={(event) => setCreateStatus(event.target.value)}
+                >
+                  <option value="announced">Анонс</option>
+                  <option value="registration">Регистрация</option>
+                </select>
+              </label>
+
+              <label className="field">
+                <span className="field-label">Дата и время (необязательно)</span>
+                <input
+                  type="datetime-local"
+                  className="input"
+                  value={createStartsAt}
+                  onChange={(event) => setCreateStartsAt(event.target.value)}
+                />
+              </label>
+
+              <button
+                type="button"
+                className="btn btn-call admin-wide"
+                onClick={() => void submitCreateTournament()}
+                disabled={busy || createName.trim().length < 2}
+              >
+                Создать
+              </button>
+              <button type="button" className="link-button" onClick={() => setCreating(false)}>
+                Отмена
+              </button>
+            </section>
+          )}
+
           <ul className="admin-list">
             {tournaments?.map((row) => (
               <li key={row.id} className="admin-row">
