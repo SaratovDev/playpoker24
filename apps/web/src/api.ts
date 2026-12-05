@@ -288,6 +288,24 @@ export interface TicketSummary {
   }>;
 }
 
+export interface ShopItem {
+  id: string;
+  title: string;
+  description: string;
+  price: number;
+  kind: string;
+  amount: number | null;
+  limitPerWeek: number | null;
+  bought: number;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface ShopView {
+  balance: number;
+  items: ShopItem[];
+}
+
 export interface AuthConfig {
   registrationMode: 'invite' | 'open';
   consentVersion: string;
@@ -574,6 +592,15 @@ export const api = {
     request<{ userId: string; role: string }>(`/api/admin/users/${userId}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role }),
+    }),
+  /** Витрина магазина: товары, цены и баланс билетов. */
+  getShop: () => request<ShopView>('/api/shop'),
+
+  /** Покупка: цена проверяется на сервере. */
+  buyShopItem: (itemId: string) =>
+    request<{ ok: boolean; balance: number; item?: { title: string } }>('/api/shop/buy', {
+      method: 'POST',
+      body: JSON.stringify({ itemId }),
     }),
   /** Билеты активности: баланс и прогресс до следующего. */
   getTickets: () => request<TicketSummary>('/api/tickets'),

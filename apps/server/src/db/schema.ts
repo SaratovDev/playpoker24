@@ -366,3 +366,33 @@ export const ticketEntries = pgTable(
     index('ticket_entries_user_idx').on(t.userId, t.createdAt),
   ],
 );
+
+/** Каталог магазина недели. Цена — источник правды на сервере. */
+export const shopItems = pgTable('shop_items', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  price: integer('price').notNull(),
+  kind: text('kind').notNull(),
+  amount: integer('amount'),
+  payload: jsonb('payload'),
+  limitPerWeek: integer('limit_per_week'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  active: boolean('active').notNull().default(true),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Покупки: что, когда и за сколько взял игрок. */
+export const shopPurchases = pgTable(
+  'shop_purchases',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    itemId: text('item_id').notNull(),
+    price: integer('price').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('shop_purchases_user_idx').on(t.userId, t.createdAt)],
+);

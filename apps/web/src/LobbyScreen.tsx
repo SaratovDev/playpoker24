@@ -17,6 +17,7 @@ interface LobbyScreenProps {
   onHistory: () => void;
   onAdmin: () => void;
   onTournament: (tournamentId: string) => void;
+  onShop: () => void;
   onLogout: () => void;
 }
 
@@ -103,6 +104,7 @@ export function LobbyScreen({
   onHistory,
   onAdmin,
   onTournament,
+  onShop,
   onLogout,
 }: LobbyScreenProps): React.JSX.Element {
   const [tables, setTables] = useState<TableSummary[] | null>(null);
@@ -231,6 +233,9 @@ export function LobbyScreen({
             <p className="lobby-tickets-hint">
               Ещё {tickets.toNext} раздач до билета · всего отыграно {tickets.handsPlayed}
             </p>
+            <button type="button" className="lobby-tickets-shop" onClick={onShop}>
+              Магазин недели →
+            </button>
           </div>
         )}
       </section>

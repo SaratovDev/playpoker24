@@ -5,6 +5,7 @@ import { AdminScreen } from './AdminScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { LobbyScreen } from './LobbyScreen';
 import { TableScreen } from './TableScreen';
+import { ShopScreen } from './ShopScreen';
 import { TournamentScreen } from './TournamentScreen';
 import { resetSocket } from './socket';
 
@@ -15,7 +16,8 @@ type Screen =
   | { kind: 'table'; user: PublicUser; tableId: string }
   | { kind: 'history'; user: PublicUser }
   | { kind: 'admin'; user: PublicUser }
-  | { kind: 'tournament'; user: PublicUser; tournamentId: string };
+  | { kind: 'tournament'; user: PublicUser; tournamentId: string }
+  | { kind: 'shop'; user: PublicUser };
 
 export function App(): React.JSX.Element {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
@@ -95,6 +97,16 @@ export function App(): React.JSX.Element {
     );
   }
 
+  if (screen.kind === 'shop') {
+    return (
+      <ShopScreen
+        user={screen.user}
+        onBack={() => setScreen({ kind: 'lobby', user: screen.user })}
+        onChanged={() => undefined}
+      />
+    );
+  }
+
   if (screen.kind === 'tournament') {
     return (
       <TournamentScreen
@@ -131,6 +143,7 @@ export function App(): React.JSX.Element {
       onHistory={() => setScreen({ kind: 'history', user: screen.user })}
       onAdmin={() => setScreen({ kind: 'admin', user: screen.user })}
       onTournament={(tournamentId) => setScreen({ kind: 'tournament', user: screen.user, tournamentId })}
+      onShop={() => setScreen({ kind: 'shop', user: screen.user })}
       onLogout={() => {
         resetSocket();
         setScreen({ kind: 'loading' });
