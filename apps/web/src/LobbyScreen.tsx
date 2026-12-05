@@ -233,9 +233,7 @@ export function LobbyScreen({
             <p className="lobby-tickets-hint">
               Ещё {tickets.toNext} раздач до билета · всего отыграно {tickets.handsPlayed}
             </p>
-            <button type="button" className="lobby-tickets-shop" onClick={onShop}>
-              Магазин недели →
-            </button>
+            
           </div>
         )}
       </section>
@@ -246,6 +244,18 @@ export function LobbyScreen({
         </p>
       )}
 
+      <button type="button" className="lobby-shop-tile" onClick={onShop}>
+        <span className="lobby-shop-icon" aria-hidden="true">🎟</span>
+        <span className="lobby-shop-text">
+          <span className="lobby-shop-title">Магазин недели</span>
+          <span className="lobby-shop-sub">
+            {tickets
+              ? `Трать билеты: турнир, фишки, косметика · у вас ${tickets.balance}`
+              : 'Трать билеты: турнир, фишки, косметика'}
+          </span>
+        </span>
+        <span className="lobby-shop-arrow" aria-hidden="true">›</span>
+      </button>
       {myTables.length > 0 && (
         <section className="lobby-section">
           <header className="lobby-section-head">

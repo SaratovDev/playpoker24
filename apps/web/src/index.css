@@ -1523,6 +1523,7 @@ code {
 .pcard {
   /* Размер карты задаётся одной переменной, вся типографика считается от неё. */
   --card-w: clamp(40px, 11.6vw, 52px);
+  container-type: inline-size;
   position: relative;
   width: var(--card-w);
   aspect-ratio: 5 / 7;
@@ -4305,16 +4306,6 @@ input[type='range'] {
 }
 
 /* ������� ������ */
-.lobby-tickets-shop {
-  margin-top: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  font-weight: 700;
-  color: #f2c14e;
-  cursor: pointer;
-}
 
 .shop-balance {
   margin-bottom: 12px;
@@ -4390,4 +4381,84 @@ input[type='range'] {
 .shop-item-side .btn {
   padding: 8px 14px;
   font-size: 12px;
+}
+
+/*
+ * Малые карты: ранг и масть в одном углу, без центрального символа
+ * и нижнего зеркального индекса. Иначе на 26–40 px элементы наезжают
+ * друг на друга и карта читается как каша.
+ */
+@container (max-width: 48px) {
+  .pcard-corner {
+    flex-direction: row;
+    align-items: center;
+    gap: calc(var(--card-w) * 0.06);
+  }
+
+  .pcard-corner.is-bottom,
+  .pcard-center {
+    display: none;
+  }
+
+  .pcard-mini {
+    font-size: calc(var(--card-w) * 0.26);
+  }
+}
+/* Плашка магазина в лобби */
+.lobby-shop-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 10px 0 4px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(242, 193, 78, 0.28);
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgba(242, 193, 78, 0.16) 0%, transparent 62%),
+    var(--u-card);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.lobby-shop-tile:active {
+  transform: scale(0.99);
+}
+
+.lobby-shop-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(242, 193, 78, 0.16);
+  font-size: 19px;
+  flex-shrink: 0;
+}
+
+.lobby-shop-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lobby-shop-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--u-text);
+}
+
+.lobby-shop-sub {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--u-muted);
+}
+
+.lobby-shop-arrow {
+  font-size: 22px;
+  line-height: 1;
+  color: #f2c14e;
 }
