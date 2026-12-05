@@ -5,6 +5,7 @@ import {
   type MyTableSummary,
   type PublicUser,
   type TableSummary,
+  type TicketSummary,
   type TournamentSummary,
 } from './api';
 import { Cashier } from './Cashier';
@@ -108,21 +109,24 @@ export function LobbyScreen({
   const [myTables, setMyTables] = useState<MyTableSummary[]>([]);
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
+  const [tickets, setTickets] = useState<TicketSummary | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     try {
-      const [tablesResponse, walletResponse, tournamentsResponse] = await Promise.all([
+      const [tablesResponse, walletResponse, tournamentsResponse, ticketsResponse] = await Promise.all([
         api.getTables(),
         api.getWallet(),
         api.getTournaments().catch(() => ({ tournaments: [] as TournamentSummary[] })),
+        api.getTickets().catch(() => null),
       ]);
       setTables(tablesResponse.tables);
       setMyTables(tablesResponse.myTables ?? []);
       setTournaments(tournamentsResponse.tournaments ?? []);
       setBalance(walletResponse.wallet.balance);
+      setTickets(ticketsResponse ?? null);
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось загрузить столы');
@@ -212,6 +216,23 @@ export function LobbyScreen({
           <span> фишек</span>
         </p>
         <p className="lobby-hero-nick">{user.nickname}</p>
+        {tickets && (
+          <div className="lobby-tickets">
+            <div className="lobby-tickets-head">
+              <span className="lobby-tickets-label">🎟 Билеты недели</span>
+              <span className="lobby-tickets-count">{tickets.balance}</span>
+            </div>
+            <div className="lobby-tickets-bar" aria-hidden="true">
+              <span
+                className="lobby-tickets-fill"
+                style={{ width: `${Math.round(((50 - tickets.toNext) / 50) * 100)}%` }}
+              />
+            </div>
+            <p className="lobby-tickets-hint">
+              Ещё {tickets.toNext} раздач до билета · всего отыграно {tickets.handsPlayed}
+            </p>
+          </div>
+        )}
       </section>
 
       {error && (

@@ -24,6 +24,7 @@ import type {
 import { RAKE_CAP_BB, computeRake } from '@club/shared';
 import { currentLevel } from './tournament-clock';
 import { finishTournamentIfOver } from './tournament-lifecycle';
+import { awardActivityTickets } from './tickets';
 import { getDb, type Db } from '../db/client';
 import { handEvents, handPlayers, hands, pokerTables, rakeEntries, tableSeats, tournamentEntries, users } from '../db/schema';
 import { inArray } from 'drizzle-orm';
@@ -1036,6 +1037,11 @@ export class TableRuntime {
 
     if (participantRows.length > 0) {
       await db.insert(handPlayers).values(participantRows).onConflictDoNothing();
+    }
+
+    // Активность: каждые 50 раздач — билет недели. Начисление идемпотентно.
+    for (const row of participantRows) {
+      await awardActivityTickets(db, row.userId);
     }
 
     // Турнир: выбывшие получают место и выходят из игры.

@@ -343,3 +343,26 @@ export type LedgerEntry = typeof ledgerEntries.$inferSelect;
 export type PokerTable = typeof pokerTables.$inferSelect;
 export type Hand = typeof hands.$inferSelect;
 export type Tournament = typeof tournaments.$inferSelect;
+
+/**
+ * Билеты активности: отдельная валюта события.
+ * Баланс — сумма по журналу, сами записи не меняются.
+ */
+export const ticketEntries = pgTable(
+  'ticket_entries',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    amount: integer('amount').notNull(),
+    reason: text('reason').notNull(),
+    milestone: integer('milestone'),
+    note: text('note'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('ticket_entries_milestone_idx').on(t.userId, t.milestone),
+    index('ticket_entries_user_idx').on(t.userId, t.createdAt),
+  ],
+);

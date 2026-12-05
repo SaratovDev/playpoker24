@@ -274,6 +274,20 @@ export interface CreateTournamentInput {
   levels: TournamentLevelInput[];
 }
 
+export interface TicketSummary {
+  balance: number;
+  handsPlayed: number;
+  toNext: number;
+  nextMilestone: number;
+  entries: Array<{
+    id: string;
+    amount: number;
+    reason: string;
+    note: string | null;
+    createdAt: string;
+  }>;
+}
+
 export interface AuthConfig {
   registrationMode: 'invite' | 'open';
   consentVersion: string;
@@ -561,6 +575,8 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ role }),
     }),
+  /** Билеты активности: баланс и прогресс до следующего. */
+  getTickets: () => request<TicketSummary>('/api/tickets'),
   /** Полная картина турнира для страницы турнира. */
   getTournamentOverview: (tournamentId: string) =>
     request<TournamentOverview>(`/api/tournaments/${tournamentId}/overview`),

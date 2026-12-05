@@ -10,6 +10,7 @@ import { healthRoutes } from './routes/health';
 import { startTournamentScheduler } from './services/tournament-scheduler';
 import { tableRoutes } from './routes/tables';
 import { tournamentRoutes } from './routes/tournaments';
+import { ticketRoutes } from './routes/tickets';
 import { walletRoutes } from './routes/wallet';
 
 const ALLOWED_ORIGINS = new Set([config.WEB_ORIGIN]);
@@ -92,6 +93,7 @@ await app.register(handRoutes);
 await app.register(tournamentRoutes);
 startTournamentScheduler();
   await app.register(walletRoutes);
+  await app.register(ticketRoutes);
   await app.register(tableRoutes);
   await app.register(adminRoutes);
 

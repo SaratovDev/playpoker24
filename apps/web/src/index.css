@@ -4253,3 +4253,53 @@ input[type='range'] {
   font-size: 13px;
   color: #dfe6f5;
 }
+
+/* ������ ������ � ����� */
+.lobby-tickets {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.lobby-tickets-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.lobby-tickets-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--u-muted);
+}
+
+.lobby-tickets-count {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--u-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby-tickets-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.lobby-tickets-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f2c14e, #ffb01f);
+  transition: width 320ms ease;
+}
+
+.lobby-tickets-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--u-muted);
+}
