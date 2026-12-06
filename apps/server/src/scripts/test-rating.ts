@@ -258,6 +258,47 @@ await check('достижения выдаются по факту раздач'
   assertEqual(second.length, 0, 'повторных достижений быть не должно');
 });
 
+await check('каталог достижений содержит все четыре уровня', async () => {
+  const { ACHIEVEMENTS } = await import('../services/achievements');
+  const tiers = new Set(ACHIEVEMENTS.map((item) => item.tier));
+
+  assertEqual(tiers.has('comet'), true, 'уровень Комета');
+  assertEqual(tiers.has('planet'), true, 'уровень Планета');
+  assertEqual(tiers.has('star'), true, 'уровень Звезда');
+  assertEqual(tiers.has('singularity'), true, 'уровень Сингулярность');
+  assert(ACHIEVEMENTS.length >= 15, `достижений должно быть много, сейчас ${ACHIEVEMENTS.length}`);
+});
+
+await check('нокауты открывают достижения Звезды', async () => {
+  const { awardAchievements } = await import('../services/achievements');
+
+  // Пятьдесят нокаутов — порог «Коллайдера».
+  const handIds: string[] = [];
+  for (let index = 0; index < 50; index += 1) {
+    const handId = await playHand(500 + index, endOfWeek, [{ userId: alice, net: 20 }], 0);
+    handIds.push(handId);
+  }
+
+  for (const handId of handIds) {
+    await db.insert(knockouts).values({ handId, winnerId: alice, victimId: bob });
+  }
+
+  const issued = await awardAchievements(db, alice);
+  assert(issued.includes('collider'), `Коллайдер должен открыться: ${issued.join(', ')}`);
+});
+
+await check('уведомления о достижениях показываются один раз', async () => {
+  const { markAchievementsSeen, unseenAchievements } = await import('../services/achievements');
+
+  const unseen = await unseenAchievements(db, alice);
+  assert(unseen.length > 0, 'должны быть непоказанные достижения');
+  assert(unseen.every((item) => item.title.length > 0), 'у достижения должно быть имя');
+
+  await markAchievementsSeen(db, alice);
+  const after = await unseenAchievements(db, alice);
+  assertEqual(after.length, 0, 'после отметки непоказанных нет');
+});
+
 await check('бо́ты и игроки без рук в рейтинг не попадают', async () => {
   const botId = await makePlayer(db, 'Бот');
   await db.execute(sql`update users set is_bot = true where id = ${botId}`);

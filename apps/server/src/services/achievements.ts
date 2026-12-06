@@ -20,9 +20,21 @@ export interface AchievementDefinition {
   /** Что нужно сделать — показываем игроку как подсказку. */
   description: string;
   /** Как проверить: считается в сервисе ниже. */
-  kind: 'hands' | 'win-pot-bb' | 'profit-bb' | 'streak-days' | 'first-win';
+  kind:
+    | 'hands'
+    | 'win-pot-bb'
+    | 'profit-bb'
+    | 'streak-days'
+    | 'first-win'
+    | 'knockouts'
+    | 'knockout-max-bb'
+    | 'multi-knockout'
+    | 'knockouts-day'
+    | 'winrate';
   /** Порог для метрики. */
   threshold: number;
+  /** Дополнительный минимум раздач (для винрейта). */
+  minHands?: number;
 }
 
 /** Восемь достижений на старте: Комета и Планета. */
@@ -91,6 +103,67 @@ export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
     kind: 'hands',
     threshold: 1000,
   },
+
+  // --- Звезда: серьёзный уровень ---
+  {
+    code: 'collider',
+    title: 'Коллайдер',
+    tier: 'star',
+    description: 'Выбить 50 соперников',
+    kind: 'knockouts',
+    threshold: 50,
+  },
+  {
+    code: 'black_hole',
+    title: 'Чёрная дыра',
+    tier: 'star',
+    description: 'Выбить соперника, потерявшего 200 BB за раздачу',
+    kind: 'knockout-max-bb',
+    threshold: 200,
+  },
+  {
+    code: 'light_year',
+    title: 'Световой год',
+    tier: 'star',
+    description: 'Сыграть 10 000 раздач',
+    kind: 'hands',
+    threshold: 10_000,
+  },
+
+  // --- Сингулярность: легендарные ---
+  {
+    code: 'collapse',
+    title: 'Коллапс',
+    tier: 'singularity',
+    description: 'Выбить двух соперников в одной раздаче',
+    kind: 'multi-knockout',
+    threshold: 2,
+  },
+  {
+    code: 'singularity',
+    title: 'Сингулярность',
+    tier: 'singularity',
+    description: 'Винрейт 65% на 2 000 раздачах',
+    kind: 'winrate',
+    threshold: 65,
+    minHands: 2000,
+  },
+  {
+    code: 'meteor_rain',
+    title: 'Метеоритный дождь',
+    tier: 'singularity',
+    description: 'Пять нокаутов за сутки',
+    kind: 'knockouts-day',
+    threshold: 5,
+  },
+  {
+    code: 'dark_matter',
+    title: 'Тёмная материя',
+    tier: 'singularity',
+    description: 'Выбить 100 соперников',
+    kind: 'knockouts',
+    threshold: 100,
+  },
 ];
 
 export interface AchievementRecord {
@@ -128,6 +201,14 @@ interface PlayerStats {
   profitBb: number;
   bestPotBb: number;
   wins: number;
+  knockouts: number;
+  /** Максимальная потеря выбитого соперника в BB. */
+  knockoutMaxBb: number;
+  /** Больше всего нокаутов за одну раздачу. */
+  multiKnockout: number;
+  /** Больше всего нокаутов за сутки. */
+  knockoutDay: number;
+  winrate: number;
 }
 
 /** Числа игрока для проверки условий. */
@@ -145,11 +226,48 @@ async function collectStats(db: Db, userId: string): Promise<PlayerStats> {
 
   const row = rowsOf<{ hands: number; profit_bb: string; best_pot_bb: string; wins: number }>(rows)[0];
 
+  // Нокауты: сколько всего, максимум за раздачу, максимум за сутки
+  // и самая большая потеря выбитого соперника.
+  const knockoutRows = await db.execute(sql`
+    select count(*)::int as total,
+           coalesce(max(loss_bb), 0) as max_bb,
+           coalesce(max(per_hand), 0)::int as max_hand,
+           coalesce(max(per_day), 0)::int as max_day
+      from (
+        select (
+                 select max(-hp2.net::numeric / nullif(h2.big_blind, 0))
+                   from hand_players hp2
+                   join hands h2 on h2.id = hp2.hand_id
+                  where hp2.hand_id = k.hand_id
+                    and hp2.user_id = k.victim_id
+               ) as loss_bb,
+               count(*) over (partition by k.hand_id) as per_hand,
+               count(*) over (partition by (k.created_at at time zone 'Europe/Moscow')::date) as per_day
+          from knockouts k
+         where k.winner_id = ${userId}
+      ) t
+  `);
+
+  const knocks = rowsOf<{
+    total: number;
+    max_bb: string;
+    max_hand: number;
+    max_day: number;
+  }>(knockoutRows)[0];
+
+  const hands = Number(row?.hands ?? 0);
+  const wins = Number(row?.wins ?? 0);
+
   return {
-    hands: Number(row?.hands ?? 0),
+    hands,
     profitBb: Math.floor(Number(row?.profit_bb ?? 0)),
     bestPotBb: Math.floor(Number(row?.best_pot_bb ?? 0)),
-    wins: Number(row?.wins ?? 0),
+    wins,
+    knockouts: Number(knocks?.total ?? 0),
+    knockoutMaxBb: Math.floor(Number(knocks?.max_bb ?? 0)),
+    multiKnockout: Number(knocks?.max_hand ?? 0),
+    knockoutDay: Number(knocks?.max_day ?? 0),
+    winrate: hands > 0 ? Math.round((wins / hands) * 100) : 0,
   };
 }
 
@@ -206,6 +324,23 @@ export async function awardAchievements(db: Db, userId: string): Promise<string[
       case 'first-win':
         progress = stats.wins;
         break;
+      case 'knockouts':
+        progress = stats.knockouts;
+        break;
+      case 'knockout-max-bb':
+        progress = stats.knockoutMaxBb;
+        break;
+      case 'multi-knockout':
+        progress = stats.multiKnockout;
+        break;
+      case 'knockouts-day':
+        progress = stats.knockoutDay;
+        break;
+      case 'winrate':
+        // Винрейт считаем только когда набрана дистанция: на 50 руках
+        // «65%» — это шум, а не мастерство.
+        progress = stats.hands >= (achievement.minHands ?? 0) ? stats.winrate : 0;
+        break;
     }
 
     if (progress >= achievement.threshold) {
@@ -248,4 +383,35 @@ export async function achievementCatalog(db: Db, userId: string): Promise<
     awardedAt: owned.get(definition.code)?.awardedAt ?? null,
     progress: owned.get(definition.code)?.progress ?? null,
   }));
+}
+
+/** Достижения, о которых игроку ещё не сказали: показываем всплывашкой. */
+export async function unseenAchievements(
+  db: Db,
+  userId: string,
+): Promise<Array<{ code: string; title: string; tier: AchievementTier }>> {
+  const rows = await db.execute(sql`
+    select code, tier
+      from achievements
+     where user_id = ${userId}
+       and seen = false
+     order by awarded_at asc
+     limit 5
+  `);
+
+  return rowsOf<{ code: string; tier: AchievementTier }>(rows).map((row) => ({
+    code: row.code,
+    tier: row.tier,
+    title: ACHIEVEMENTS.find((item) => item.code === row.code)?.title ?? row.code,
+  }));
+}
+
+/** Отметить показанные достижения: уведомление не должно повторяться. */
+export async function markAchievementsSeen(db: Db, userId: string): Promise<void> {
+  await db.execute(sql`
+    update achievements
+       set seen = true
+     where user_id = ${userId}
+       and seen = false
+  `);
 }

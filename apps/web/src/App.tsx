@@ -132,7 +132,42 @@ export function App(): React.JSX.Element {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const goTab = useCallback((tab: TabKey): void => nav({ kind: 'tab', tab }), [nav]);
+const goTab = useCallback((tab: TabKey): void => nav({ kind: 'tab', tab }), [nav]);
+
+  /**
+   * Новые достижения. Опрашиваем раз в 20 секунд: сервер выдаёт их незаметно
+   * после раздачи, а игрок должен узнать об этом без перезагрузки.
+   */
+  const [achievementToast, setAchievementToast] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let cancelled = false;
+
+    const pull = async (): Promise<void> => {
+      try {
+        const response = await api.getUnseenAchievements();
+        if (cancelled || response.items.length === 0) return;
+        setAchievementToast(response.items.map((item) => item.title));
+      } catch {
+        // тихо: уведомления не критичны для игры
+      }
+    };
+
+    void pull();
+    const timer = window.setInterval(() => void pull(), 20_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [user]);
+
+  const dismissAchievementToast = useCallback((): void => {
+    setAchievementToast([]);
+    void api.markAchievementsSeen().catch(() => undefined);
+  }, []);
 
   if (fatal) {
     return (
@@ -270,6 +305,24 @@ export function App(): React.JSX.Element {
 
       {(route.kind === 'tab' || route.kind === 'public') && (
         <BottomNav active={activeTab} onSelect={goTab} />
+      )}
+
+      {achievementToast.length > 0 && (
+        <div className="achievement-toast" role="status">
+          <span className="achievement-toast-icon" aria-hidden="true">
+            ★
+          </span>
+          <span className="achievement-toast-text">
+            Новое достижение: <strong>{achievementToast.join(', ')}</strong>
+          </span>
+          <button
+            type="button"
+            className="achievement-toast-close"
+            onClick={dismissAchievementToast}
+          >
+            Ок
+          </button>
+        </div>
       )}
     </>
   );

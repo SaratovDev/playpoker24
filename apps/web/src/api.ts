@@ -722,6 +722,15 @@ export const api = {
       `/api/admin/players?search=${encodeURIComponent(search)}`,
     ),
 
+  /** Новые достижения: показываем всплывашку один раз. */
+  getUnseenAchievements: () =>
+    request<{ items: Array<{ code: string; title: string; tier: string }> }>(
+      '/api/achievements/unseen',
+    ),
+
+  markAchievementsSeen: () =>
+    request<{ ok: boolean }>('/api/achievements/seen', { method: 'POST' }),
+
   getRating: (period: 'all' | number = 'all') =>
     request<RatingResult>(`/api/rating?period=${period}`),
 

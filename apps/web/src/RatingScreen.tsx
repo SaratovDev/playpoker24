@@ -70,6 +70,8 @@ const [busy, setBusy] = useState(false);
   const animatedPool = useAnimatedNumber(prizePool, 700);
 
   const rows = rating?.rows ?? [];
+  const titles = rating?.titles ?? [];
+  const podium = rows.filter((row) => row.place !== null && row.place <= 3);
   const weeks = rating?.weeks ?? [];
   const currentWeek = weeks.find((week) => week.current)?.number;
 
@@ -79,7 +81,7 @@ const [busy, setBusy] = useState(false);
         <h1 className="rating-title">Рейтинг</h1>
       </header>
 
-      {(rating?.cups ?? []).length > 0 && (
+      {period === 'all' && (rating?.cups ?? []).length > 0 && (
         <section className="rating-cups">
           {(rating?.cups ?? []).map((cup) => (
             <div key={cup.key} className="rating-cup">
@@ -130,6 +132,50 @@ const [busy, setBusy] = useState(false);
 
       {error && <p className="rating-error">{error}</p>}
       {busy && !rating && <p className="rating-note">Загружаю…</p>}
+
+      {period !== 'all' && podium.length > 0 && (
+        <section className="rating-podium">
+          {podium.map((row) => (
+            <div key={row.userId} className={`podium-place is-${row.place}`}>
+              <span className="podium-medal" aria-hidden="true">
+                {row.place === 1 ? '🥇' : row.place === 2 ? '🥈' : '🥉'}
+              </span>
+              <button
+                type="button"
+                className="podium-name"
+                onClick={() => onOpenPublic(row.nickname)}
+              >
+                {row.nickname}
+              </button>
+              <span className="podium-value">
+                {row.profitBb > 0 ? '+' : ''}
+                {row.profitBb} BB
+              </span>
+              <span className="podium-prize">
+                {row.tickets > 0 ? `${row.tickets} билетов` : 'приз в фишках'}
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {period !== 'all' && titles.length > 0 && (
+        <section className="rating-titles">
+          {titles.map((title) => (
+            <div key={title.key} className="rating-title-card">
+              <span className="rating-title-name">{title.title}</span>
+              <button
+                type="button"
+                className="rating-title-holder"
+                onClick={() => onOpenPublic(title.nickname)}
+              >
+                {title.nickname}
+              </button>
+              <span className="rating-title-value">{title.value}</span>
+            </div>
+          ))}
+        </section>
+      )}
 
       <section className="rating-table">
         <div className="rating-row is-head">

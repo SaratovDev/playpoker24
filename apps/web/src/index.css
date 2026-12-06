@@ -7383,3 +7383,142 @@ body {
   line-height: 1.35;
   color: #999;
 }
+
+/* ==================== ����������� � ���������� ==================== */
+
+.achievement-toast {
+  position: fixed;
+  left: 50%;
+  top: 16px;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 2px solid #e9d3a0;
+  background: #0b0b0b;
+  animation: achievement-slide 260ms var(--ease-out) both;
+}
+
+@keyframes achievement-slide {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.achievement-toast-icon {
+  color: #e9d3a0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.achievement-toast-text {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #ddd;
+}
+
+.achievement-toast-text strong {
+  color: #fff;
+}
+
+.achievement-toast-close {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border: 1px solid #fff;
+  background: #000;
+  color: #fff;
+  font-family: var(--brutal-font);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.achievement-toast-close:hover {
+  background: #fff;
+  color: #000;
+}
+
+/* ������ ������: ����� �����-������. */
+.profile-wall.is-deathstar {
+  border: 2px solid #b388ff;
+  box-shadow: inset 0 0 0 2px #080506;
+}
+
+.profile-wall.is-deathstar .profile-wall-role {
+  color: #b388ff;
+}
+
+/* ==================== ������: ������ � ������ ==================== */
+
+.rating-podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.podium-place {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  border: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+}
+
+.podium-place.is-1 {
+  border-color: #e9d3a0;
+}
+
+.podium-place.is-2 {
+  border-color: #b9b9b9;
+}
+
+.podium-place.is-3 {
+  border-color: #b5703a;
+}
+
+.podium-medal {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.podium-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(255, 255, 255, 0.3);
+}
+
+.podium-name:hover {
+  color: var(--brutal-red);
+}
+
+.podium-value {
+  font-family: var(--brutal-font);
+  font-size: 16px;
+  font-weight: 700;
+  color: #41ba41;
+  font-variant-numeric: tabular-nums;
+}
+
+.podium-prize {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}

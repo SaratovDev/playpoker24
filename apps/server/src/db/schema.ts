@@ -351,6 +351,8 @@ export const achievements = pgTable(
     tier: text('tier').notNull(),
     awardedAt: ts('awarded_at').notNull().defaultNow(),
     progress: integer('progress'),
+    /** Показали ли игроку уведомление о достижении. */
+    seen: boolean('seen').notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.code] }),

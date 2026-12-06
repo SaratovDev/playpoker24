@@ -109,7 +109,14 @@ export function ProfileScreen({
 
   return (
     <main className="page brutal-page">
-      <section className="profile-wall" style={{ background: wall }}>
+      <section
+        className={
+          (profile?.role ?? user.role) === 'super_admin'
+            ? 'profile-wall is-deathstar'
+            : 'profile-wall'
+        }
+        style={{ background: wall }}
+      >
         <div className="profile-wall-avatar" aria-hidden="true">
           {user.nickname.slice(0, 1).toUpperCase()}
         </div>
@@ -133,7 +140,9 @@ export function ProfileScreen({
                 </svg>
               </span>
             )}
-            {ROLE_LABEL[profile?.role ?? user.role] ?? user.role}
+            {(profile?.role ?? user.role) === 'super_admin'
+              ? 'Звезда Смерти'
+              : (ROLE_LABEL[profile?.role ?? user.role] ?? user.role)}
           </span>
           <span className="profile-wall-meta">{ageLabel(profile?.age, profile?.createdAt)}</span>
           {profile?.trophy && (

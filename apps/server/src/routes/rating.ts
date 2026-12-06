@@ -5,6 +5,7 @@ import { parseBody } from '../http/validation';
 import { getDb } from '../db/client';
 import { awardWeek, computeRating, currentWeekNumber } from '../services/rating';
 import { setWeekAnchor } from '../services/rating-weeks';
+import { markAchievementsSeen, unseenAchievements } from '../services/achievements';
 import { writeAudit } from '../services/audit';
 
 /**
@@ -57,6 +58,20 @@ export async function ratingRoutes(app: FastifyInstance): Promise<void> {
       rake: rating.prize?.rake ?? 0,
       pool: rating.prize?.pool ?? 0,
     };
+  });
+
+  /** Новые достижения: клиент опрашивает и показывает всплывашку. */
+  app.get('/api/achievements/unseen', { preHandler: authenticate }, async (request) => {
+    const db = await getDb();
+    const { user } = getAuth(request);
+    return { items: await unseenAchievements(db, user.id) };
+  });
+
+  app.post('/api/achievements/seen', { preHandler: authenticate }, async (request) => {
+    const db = await getDb();
+    const { user } = getAuth(request);
+    await markAchievementsSeen(db, user.id);
+    return { ok: true };
   });
 
   /** Выдать награды за неделю: фишки топ-3, билеты по местам, титулы. */
