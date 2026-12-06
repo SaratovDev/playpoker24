@@ -51,6 +51,8 @@ sudo bash deploy/install.sh          # Node, pnpm, Caddy, пользовател
 sudo bash deploy/deploy.sh           # обновление: код, копия базы, миграции, сборка, рестарт
 ```
 
+Шпаргалка по всем командам на сервере: [`docs/SERVER_COMMANDS.md`](docs/SERVER_COMMANDS.md).
+
 В папке: `Caddyfile` (HTTPS), `nginx.conf` (альтернатива), `club.service` (systemd),
 `env.production.example` (шаблон `.env`), `install.sh`, `deploy.sh`.
 
