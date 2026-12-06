@@ -1,0 +1,52 @@
+# Caddy: HTTPS сам, websocket проксируется без настройки.
+#
+# 1. Замените club.example.com на свой домен (две строки ниже).
+# 2. Скопируйте файл в /etc/caddy/Caddyfile.
+# 3. sudo systemctl reload caddy
+#
+# Сертификат Let's Encrypt Caddy получит и обновит сам — при условии,
+# что DNS уже указывает на этот сервер и открыты порты 80 и 443.
+
+club.example.com {
+	encode gzip zstd
+
+	# Фронтенд: собранная статика из apps/web/dist
+	root * /srv/poker/apps/web/dist
+
+	# API
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	# Здоровье сервиса: удобно для мониторинга
+	handle /health {
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	# Сокеты: ходы, таймеры, состояние стола
+	handle /socket.io/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	# SPA: любой маршрут отдаёт index.html
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Базовые заголовки безопасности
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+
+	# Логи: путь по умолчанию /var/log/caddy/
+	log {
+		output file /var/log/caddy/club.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}

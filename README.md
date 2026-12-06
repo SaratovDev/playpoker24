@@ -42,6 +42,18 @@ pnpm test:rating          # недельный рейтинг: места, пр�
 
 Здоровье системы: http://localhost:3001/health
 
+## Деплой на сервер
+
+Готовый комплект лежит в `deploy/`, пошаговая инструкция — [`docs/DEPLOY.md`](docs/DEPLOY.md):
+
+```bash
+sudo bash deploy/install.sh          # Node, pnpm, Caddy, пользователь club
+sudo bash deploy/deploy.sh           # обновление: код, копия базы, миграции, сборка, рестарт
+```
+
+В папке: `Caddyfile` (HTTPS), `nginx.conf` (альтернатива), `club.service` (systemd),
+`env.production.example` (шаблон `.env`), `install.sh`, `deploy.sh`.
+
 С телефона в той же сети: откройте `http://<ip-компьютера>:5173` — Vite слушает все
 интерфейсы, а прокси на сервер работает и по локальному адресу.
 

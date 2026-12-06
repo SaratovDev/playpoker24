@@ -1,0 +1,39 @@
+[Unit]
+Description=Poker club server
+Documentation=https://github.com/your-org/poker-engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=club
+Group=club
+WorkingDirectory=/srv/poker
+
+# Все настройки — в .env (владелец club:club, права 600).
+EnvironmentFile=/srv/poker/.env
+
+# pnpm должен быть в PATH. Если pnpm установлен через corepack,
+# путь обычно /usr/local/bin/pnpm. Проверить: which pnpm
+ExecStart=/usr/bin/env pnpm --filter @club/server start
+
+Restart=always
+RestartSec=5
+# Останавливать плавно: сервер успеет дописать раздачу и снять замок.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=club
+
+# Ограничения: серверу не нужны права root.
+# ProtectHome намеренно не включаем: corepack держит pnpm в домашнем кэше
+# пользователя, и с закрытым home сервис не запустится.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/srv/poker/apps/server/.data /srv/poker/apps/server/backups
+
+[Install]
+WantedBy=multi-user.target

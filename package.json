@@ -1,5 +1,6 @@
 {
   "name": "club-poker",
+  "packageManager": "pnpm@12.16.1",
   "version": "0.0.0",
   "private": true,
   "type": "module",
