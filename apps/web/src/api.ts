@@ -167,6 +167,23 @@ export interface BackupRunResult {
   removed: string[];
 }
 
+/** Профиль игрока: витрина, её видят другие участники клуба. */
+export interface PublicProfile {
+  nickname: string;
+  role: Role;
+  status: string;
+  age: number | null;
+  about: string | null;
+  bannerColor: string;
+  createdAt: string;
+  balance: number;
+  /** Билеты активности: по ним видно, сколько игрок играл. */
+  tickets: number;
+  stats: { hands: number; net: number; wins: number };
+  isSelf: boolean;
+  canSeeEconomy: boolean;
+}
+
 export interface AdminPlayerRow {
   id: string;
   nickname: string;
@@ -376,19 +393,7 @@ export interface ShopView {
   items: ShopItem[];
 }
 
-export interface PublicProfile {
-  nickname: string;
-  role: string;
-  status: string;
-  age: number | null;
-  about: string | null;
-  bannerColor: string;
-  createdAt: string;
-  balance: number;
-  stats: { hands: number; net: number; wins: number };
-  isSelf: boolean;
-  canSeeEconomy: boolean;
-}
+
 
 export interface ProfileHand {
   id: string;
@@ -436,6 +441,7 @@ export interface TableSummary {
   seated: number;
   waitlist: number;
   myWaitlistPosition: number | null;
+  players: Array<{ userId: string; nickname: string; stack: number }>;
 }
 
 export interface TablesResponse {
@@ -658,6 +664,10 @@ export const api = {
 
   getRating: (period: 'all' | number = 'all') =>
     request<RatingResult>(`/api/rating?period=${period}`),
+
+  /** Только фонд текущей недели: опрашивается раз в секунду. */
+  getRatingPrize: () =>
+    request<{ week: number; rake: number; pool: number }>('/api/rating/prize'),
 
   getBackups: () => request<{ dir: string; items: BackupItem[] }>('/api/admin/backups'),
 

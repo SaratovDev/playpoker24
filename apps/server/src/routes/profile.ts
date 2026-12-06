@@ -74,6 +74,16 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
       .where(eq(handPlayers.userId, target.id));
 
     const wallet = await getWallet(db, target.id);
+
+    // Билеты — часть витрины профиля: по ним видно активность игрока.
+    const ticketRows = await db.execute(sql`
+      select coalesce(sum(amount), 0)::int as total
+        from ticket_entries
+       where user_id = ${target.id}
+    `);
+    const ticketList = (ticketRows as unknown as { rows?: Array<{ total: number }> }).rows;
+    const tickets = Number(ticketList?.[0]?.total ?? 0);
+
     const self = user.id === target.id;
 
     return {
@@ -86,6 +96,7 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
         bannerColor: target.bannerColor,
         createdAt: target.createdAt,
         balance: wallet.balance,
+        tickets,
         stats: {
           hands: totals?.count ?? 0,
           net: totals?.net ?? 0,

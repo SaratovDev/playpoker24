@@ -8,51 +8,10 @@ interface LobbyScreenProps {
   onOpenPublic: (nickname: string) => void;
 }
 
-interface Group {
-  title: string;
-  seats: number;
-  limits: Array<{ title: string; tables: TableSummary[] }>;
-}
-
+/** Закупка — от 25 до 150 больших блайндов, как и на сервере. */
 const MIN_BB = 25;
 const MAX_BB = 150;
 
-/** Подпись по числу мест: отдельно 6-max и heads-up, остальное по числу. */
-function seatsTitle(seats: number): string {
-  if (seats === 2) return 'Heads-up';
-  if (seats === 6) return '6-max';
-  if (seats === 9) return '9-max';
-  return `${seats}-max`;
-}
-
-/** Сначала по числу мест, внутри — по лимитам блайндов. */
-function groupTables(tables: TableSummary[]): Group[] {
-  const bySeats = new Map<number, TableSummary[]>();
-  for (const table of tables) {
-    const list = bySeats.get(table.maxSeats) ?? [];
-    list.push(table);
-    bySeats.set(table.maxSeats, list);
-  }
-
-  return [...bySeats.entries()]
-    .sort((left, right) => left[0] - right[0])
-    .map(([seats, items]) => {
-      const byLimit = new Map<string, TableSummary[]>();
-      for (const table of items) {
-        const key = `${table.smallBlind}/${table.bigBlind}`;
-        const list = byLimit.get(key) ?? [];
-        list.push(table);
-        byLimit.set(key, list);
-      }
-      return {
-        title: seatsTitle(seats),
-        seats,
-        limits: [...byLimit.entries()].map(([title, list]) => ({ title, tables: list })),
-      };
-    });
-}
-
-/** Модальное окно закупки: от 25 до 150 больших блайндов. */
 function BuyinModal({
   table,
   balance,
@@ -169,7 +128,6 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const groups = useMemo(() => groupTables(tables ?? []), [tables]);
 
   async function sit(amount: number): Promise<void> {
     if (!buyinFor) return;
@@ -236,44 +194,58 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
         </section>
       )}
 
-      {groups.map((group) => (
-        <section key={group.title} className="lobby-block">
-          <h2 className="lobby-block-title">{group.title}</h2>
-          {group.limits.map((limit) => (
-            <div key={limit.title} className="lobby-limit">
-              <p className="lobby-limit-title">Блайнды {limit.title}</p>
-              {limit.tables.map((table) => (
-                <div key={table.id} className="flat-card table-row">
-                  <span className="table-row-main">
-                    <span className="table-row-name">{table.name}</span>
-                    <span className="table-row-meta table-row-seats">
-                      <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-                        <path
-                          d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 20v-1.5C2 16 4.7 14 9 14s7 2 7 4.5V20H2Zm14.5-5.3c2.7.4 5.5 2 5.5 4.3V20h-4v-1.5c0-1.4-.6-2.7-1.5-3.8Z"
-                          fill="currentColor"
-                        />
-                      </svg>
-                      {table.seated}/{table.maxSeats}
-                    </span>
-                  </span>
+      <section className="lobby-block">
+        {tables?.map((table) => (
+          <article key={table.id} className="flat-card table-row">
+            <header className="table-card-head">
+              <div className="table-card-title">
+                <span className="table-card-name">{table.name}</span>
+                <span className="table-card-kind">
+                  {table.maxSeats === 2 ? 'Heads-Up' : `${table.maxSeats}-max`}
+                </span>
+              </div>
+              <span className="table-card-blinds">
+                {table.smallBlind} / {table.bigBlind}
+              </span>
+            </header>
+
+            <div className="table-card-players">
+              {table.players.length === 0 && (
+                <span className="table-card-empty">Стол свободен</span>
+              )}
+              {table.players.map((player) => (
+                <span key={player.userId} className="table-card-player">
                   <button
                     type="button"
-                    className="btn btn-call table-row-action"
-                    disabled={table.seated >= table.maxSeats}
-                    onClick={() => {
-                      setModalError(null);
-                      setBuyinFor(table);
-                    }}
+                    className="table-card-nick"
+                    onClick={() => onOpenPublic(player.nickname)}
                   >
-                    {table.seated >= table.maxSeats ? 'Полный' : 'Сесть'}
+                    {player.nickname}
                   </button>
-                </div>
+                  <span className="table-card-stack">{formatChips(player.stack)}</span>
+                </span>
               ))}
             </div>
-          ))}
-        </section>
-      ))}
 
+            <footer className="table-card-foot">
+              <span className="table-card-seats">
+                {table.seated}/{table.maxSeats}
+              </span>
+              <button
+                type="button"
+                className="btn btn-call table-row-action"
+                disabled={table.seated >= table.maxSeats}
+                onClick={() => {
+                  setModalError(null);
+                  setBuyinFor(table);
+                }}
+              >
+                {table.seated >= table.maxSeats ? 'Полный' : 'Сесть'}
+              </button>
+            </footer>
+          </article>
+        ))}
+      </section>
       {tables && tables.length === 0 && (
         <p className="brutal-text is-dim">Столов пока нет — их создаёт администратор.</p>
       )}

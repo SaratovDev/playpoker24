@@ -108,19 +108,59 @@ export function PublicProfileScreen({
 
           <section className="profile-metrics">
             <div className="flat-card metric">
+              <span className="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+                  <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
+                </svg>
+              </span>
               <p className="metric-label">Баланс</p>
               <p className="metric-value">{formatChips(profile.balance)}</p>
             </div>
             <div className="flat-card metric">
+              <span className="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <rect x="3" y="6" width="10" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" transform="rotate(-8 8 13)" />
+                  <rect x="11" y="4" width="10" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" transform="rotate(8 16 11)" />
+                </svg>
+              </span>
               <p className="metric-label">Раздач</p>
               <p className="metric-value">{profile.stats.hands}</p>
             </div>
             <div className="flat-card metric">
-              <p className="metric-label">Итог</p>
+              <span className="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <path
+                    d="M4 17l5-6 4 3 6-8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="square"
+                  />
+                  <path d="M15 4h4v4" fill="none" stroke="currentColor" strokeWidth="2" />
+                </svg>
+              </span>
+              <p className="metric-label">{profile.stats.net >= 0 ? 'Профит' : 'Минус'}</p>
               <p className={profile.stats.net >= 0 ? 'metric-value is-up' : 'metric-value is-down'}>
                 {profile.stats.net > 0 ? '+' : ''}
                 {formatChips(profile.stats.net)}
               </p>
+            </div>
+            <div className="flat-card metric">
+              <span className="metric-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <path
+                    d="M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9Z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  />
+                  <path d="M8 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
+                  <path d="M12 12.5v4M10 14.5h4" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+              </span>
+              <p className="metric-label">Билеты</p>
+              <p className="metric-value">{profile.tickets ?? 0}</p>
             </div>
           </section>
 

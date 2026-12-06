@@ -14,11 +14,16 @@ export interface TableProfile {
   name: string;
 }
 
+/**
+ * Профили столов. Порядок важен: сначала 6-max, потом heads-up — так они
+ * и показываются в лобби (heads-up всегда ниже).
+ */
 export const DEFAULT_PROFILES: readonly TableProfile[] = [
-  { smallBlind: 1, bigBlind: 2, maxSeats: 6, name: 'NL 1/2' },
-  { smallBlind: 5, bigBlind: 10, maxSeats: 6, name: 'NL 5/10' },
-  { smallBlind: 25, bigBlind: 50, maxSeats: 6, name: 'NL 25/50' },
-  { smallBlind: 5, bigBlind: 10, maxSeats: 2, name: 'NL 5/10 Heads Up' },
+  { smallBlind: 1, bigBlind: 2, maxSeats: 6, name: 'Starter' },
+  { smallBlind: 5, bigBlind: 10, maxSeats: 6, name: 'Raiser' },
+  { smallBlind: 25, bigBlind: 50, maxSeats: 6, name: 'Titan' },
+  { smallBlind: 5, bigBlind: 10, maxSeats: 2, name: 'Duel' },
+  { smallBlind: 25, bigBlind: 50, maxSeats: 2, name: 'Deadlock' },
 ];
 
 /** За стол пускают со стеком от 25 до 150 больших блайндов. */

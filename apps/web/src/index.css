@@ -6790,3 +6790,214 @@ body {
   display: inline-flex;
   align-items: center;
 }
+
+/* ==================== ���������: ����� � ����� ����� ==================== */
+
+/* ������� ���� ��������� �� ����� ��������: 1000px, ��� � �������. */
+.top-nav {
+  padding-inline: max(0px, calc((100vw - 1000px) / 2));
+}
+
+.top-nav-item {
+  color: #fff;
+}
+
+.top-nav-item.is-active {
+  color: #fff;
+}
+
+.mobile-nav-item {
+  color: #fff;
+}
+
+.mobile-nav-item.is-active {
+  color: #fff;
+}
+
+/* ==================== �����: �������� ����� ==================== */
+
+.table-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.table-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.table-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.table-card-name {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.3px;
+  text-transform: uppercase;
+}
+
+.table-card-kind {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border: 1px solid var(--brutal-line);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+/* ����� � ������� ����� ��������. */
+.table-card-blinds {
+  font-family: var(--brutal-font);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table-card-players {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.table-card-player {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.table-card-nick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-card-nick:hover {
+  color: var(--brutal-red);
+}
+
+.table-card-stack {
+  flex-shrink: 0;
+  color: #999;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-card-empty {
+  font-size: 11px;
+  color: var(--brutal-dim);
+}
+
+.table-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--brutal-line);
+}
+
+.table-card-seats {
+  font-size: 11px;
+  color: var(--brutal-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== �������: ������ ����� � ���� ==================== */
+
+.prize-plaque {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 18px;
+  border: 2px solid #800000;
+  background: #0b0b0b;
+}
+
+.prize-plaque-label {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.prize-plaque-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--brutal-font);
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -1.5px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.prize-plaque-unit {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.rating-nick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(255, 255, 255, 0.3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rating-nick:hover {
+  color: var(--brutal-red);
+}
+
+/* ==================== �������: ������ ������ ==================== */
+
+.metric {
+  position: relative;
+  padding-top: 14px;
+}
+
+.metric-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+  color: var(--brutal-red);
+}
+
+.profile-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}

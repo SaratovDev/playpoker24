@@ -189,7 +189,7 @@ export function App(): React.JSX.Element {
   return (
     <>
       {route.kind === 'tab' && route.tab === 'tournaments' && <TournamentsScreen />}
-      {route.kind === 'tab' && route.tab === 'rating' && <RatingScreen user={user} />}
+      {route.kind === 'tab' && route.tab === 'rating' && <RatingScreen user={user} onOpenPublic={(nickname) => nav({ kind: 'public', nickname })} />}
 
       {route.kind === 'tab' && route.tab === 'shop' && <ShopScreen />}
 

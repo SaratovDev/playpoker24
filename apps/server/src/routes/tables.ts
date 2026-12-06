@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client';
-import { pokerTables, tableSeats, tableWaitlist } from '../db/schema';
+import { pokerTables, tableSeats, tableWaitlist, users } from '../db/schema';
 import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { forbidden } from '../lib/errors';
@@ -42,18 +42,45 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     await ensureDefaultTables(db);
 
     // Турнирные столы живут на странице турнира, а не в кэш-лобби.
-    const tables = await db
+    const tables = (await db
       .select()
       .from(pokerTables)
-      .where(and(eq(pokerTables.status, 'open'), eq(pokerTables.kind, 'cash')));
+      .where(and(eq(pokerTables.status, 'open'), eq(pokerTables.kind, 'cash'))))
+      // Сначала большие столы, потом heads-up: короткий стол — отдельная игра,
+      // и в общем списке она не должна разрывать лимиты 6-max.
+      .sort(
+        (left, right) =>
+          right.maxSeats - left.maxSeats ||
+          left.smallBlind - right.smallBlind ||
+          left.name.localeCompare(right.name),
+      );
 
     const seats = await db
       .select({
         tableId: tableSeats.tableId,
         userId: tableSeats.userId,
         stack: tableSeats.stack,
+        seatIndex: tableSeats.seatIndex,
+        nickname: users.nickname,
       })
-      .from(tableSeats);
+      .from(tableSeats)
+      .innerJoin(users, eq(users.id, tableSeats.userId));
+
+    // Игроки за каждым столом: карточка в лобби показывает состав и стеки.
+    const playersByTable = new Map<
+      string,
+      Array<{ userId: string; nickname: string; stack: number; seatIndex: number }>
+    >();
+    for (const seat of seats) {
+      const list = playersByTable.get(seat.tableId) ?? [];
+      list.push({
+        userId: seat.userId,
+        nickname: seat.nickname,
+        stack: seat.stack,
+        seatIndex: seat.seatIndex,
+      });
+      playersByTable.set(seat.tableId, list);
+    }
 
     const waitlistRows = await db.select().from(tableWaitlist);
 
@@ -135,6 +162,13 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
         maxBuyin: table.maxBuyin,
         maxSeats: table.maxSeats,
         seated: seats.filter((seat) => seat.tableId === table.id).length,
+        players: (playersByTable.get(table.id) ?? [])
+          .sort((left, right) => left.seatIndex - right.seatIndex)
+          .map((player) => ({
+            userId: player.userId,
+            nickname: player.nickname,
+            stack: player.stack,
+          })),
         waitlist: waitlistRows.filter((row) => row.tableId === table.id).length,
         myWaitlistPosition: (() => {
           const queue = waitlistRows

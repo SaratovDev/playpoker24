@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { getDb } from '../db/client';
-import { awardWeek, computeRating } from '../services/rating';
+import { awardWeek, computeRating, currentWeekNumber } from '../services/rating';
 import { setWeekAnchor } from '../services/rating-weeks';
 import { writeAudit } from '../services/audit';
 
@@ -37,6 +37,26 @@ export async function ratingRoutes(app: FastifyInstance): Promise<void> {
     });
 
     return rating;
+  });
+
+  /**
+   * Только призовой фонд текущей недели.
+   *
+   * Экран рейтинга опрашивает его раз в секунду: фонд растёт с каждой
+   * раздачей, и живое число — лучший «вау-эффект», чем статичная строка.
+   * Запрос лёгкий (сумма рейка), поэтому частый опрос никого не нагружает.
+   */
+  app.get('/api/rating/prize', { preHandler: authenticate }, async () => {
+    const db = await getDb();
+    const now = new Date();
+    const week = await currentWeekNumber(db, now);
+    const rating = await computeRating(db, { period: week, now });
+
+    return {
+      week,
+      rake: rating.prize?.rake ?? 0,
+      pool: rating.prize?.pool ?? 0,
+    };
   });
 
   /** Выдать награды за неделю: фишки топ-3, билеты по местам, титулы. */
