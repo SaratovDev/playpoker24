@@ -344,6 +344,42 @@ cd /srv/poker && sudo bash deploy/deploy.sh
 sudo bash deploy/deploy.sh --no-backup
 ```
 
+### Типовой цикл обновления
+
+1. **У себя:** правки → `pnpm typecheck` → `pnpm test` → коммит → `git push origin main`.
+2. **На сервере:** `cd /srv/poker && sudo bash deploy/deploy.sh`.
+3. **Проверка:** `curl -s localhost:3001/health`, открыть домен, `journalctl -u club -n 30`.
+
+В браузере после обновления сделайте жёсткую перезагрузку (**Ctrl+F5**), иначе
+останется старый бандл из кэша.
+
+### Появились новые настройки в `.env`?
+
+Скрипт обновления не трогает `.env` — секреты обновляются только руками.
+Сравнить, чего не хватает:
+
+```bash
+cd /srv/poker
+comm -23 \
+  <(grep -oE '^[A-Z_]+=' deploy/env.production.example | sort -u) \
+  <(grep -oE '^[A-Z_]+=' .env | sort -u)
+```
+
+Команда печатает ключи, которые есть в шаблоне, но отсутствуют у вас.
+После правки `.env`: `systemctl restart club`.
+
+### Если обновление сломало работу
+
+```bash
+cd /srv/poker
+sudo -u club git log --oneline -5        # найти предыдущий рабочий коммит
+sudo -u club git checkout <коммит>
+sudo bash deploy/deploy.sh --no-backup
+```
+
+Если проблема в миграции базы — восстановление из копии, которую скрипт снял
+перед обновлением (см. [`docs/BACKUP.md`](BACKUP.md)).
+
 ### Откат
 
 ```bash
