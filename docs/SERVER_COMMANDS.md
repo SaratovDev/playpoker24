@@ -191,6 +191,27 @@ curl -b cookies.txt http://127.0.0.1:3001/api/admin/users/<USER_ID>/wallet
 
 Каждая операция попадает в журнал с причиной и админом, который её сделал.
 
+### Билеты и блокировка
+
+```bash
+# выдать билеты (бонус, компенсация, тест магазина)
+curl -b cookies.txt -X POST -H "content-type: application/json" \
+  -d '{"userId":"<USER_ID>","amount":10,"note":"бонус за активность"}' \
+  http://127.0.0.1:3001/api/admin/tickets/grant
+
+# заблокировать игрока
+curl -b cookies.txt -X PATCH -H "content-type: application/json" \
+  -d '{"status":"blocked"}' \
+  http://127.0.0.1:3001/api/admin/users/<USER_ID>/status
+
+# разблокировать
+curl -b cookies.txt -X PATCH -H "content-type: application/json" \
+  -d '{"status":"active"}' \
+  http://127.0.0.1:3001/api/admin/users/<USER_ID>/status
+```
+
+Заблокированный не входит в клуб (403), но баланс и история остаются.
+
 ### Инвайты
 
 ```bash

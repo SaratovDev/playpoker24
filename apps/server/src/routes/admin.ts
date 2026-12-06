@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
-import { auditLog, handPlayers, hands, pokerTables, rakeEntries, tableSeats, users, wallets } from '../db/schema';
+import { auditLog, handPlayers, hands, pokerTables, rakeEntries, tableSeats, ticketEntries, users, wallets } from '../db/schema';
 import { getDb } from '../db/client';
 import { getAuth, requireAdmin, requireSuperAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
@@ -161,6 +161,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         id: users.id,
         nickname: users.nickname,
         role: users.role,
+        status: users.status,
         createdAt: users.createdAt,
         balance: wallets.balance,
       })
@@ -179,14 +180,26 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       .from(tableSeats);
     const seated = new Set(seatedRows.map((row) => row.userId));
 
+    const ticketRows = await db
+      .select({
+        userId: ticketEntries.userId,
+        total: sql<number>`coalesce(sum(${ticketEntries.amount}), 0)::int`,
+      })
+      .from(ticketEntries)
+      .groupBy(ticketEntries.userId);
+    const tickets = new Map(ticketRows.map((row) => [row.userId, Number(row.total)]));
+
     return {
       players: rows.map((row) => ({
         id: row.id,
         nickname: row.nickname,
         role: row.role,
+        status: row.status,
         createdAt: row.createdAt,
         balance: row.balance ?? 0,
         seated: seated.has(row.id),
+        // Билеты нужны админу: без них не проверить магазин и награды.
+        tickets: tickets.get(row.id) ?? 0,
       })),
     };
   });
@@ -293,6 +306,75 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
     return { userId: params.userId, role: body.role };
   });
+  /**
+   * Блокировка игрока. Заблокированный не входит в клуб, но история и
+   * баланс остаются: деньги не исчезают, доступ закрывается.
+   */
+  app.patch('/api/admin/users/:userId/status', { preHandler: requireSuperAdmin }, async (request) => {
+    const params = parseBody(z.object({ userId: UserId }), request.params);
+    const body = parseBody(z.object({ status: z.enum(['active', 'blocked']) }), request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const target = await requireUser(db, params.userId);
+    if (target.id === user.id) {
+      return { userId: params.userId, status: body.status, note: 'себя блокировать нельзя' };
+    }
+
+    await db
+      .update(users)
+      .set({ status: body.status, updatedAt: new Date() })
+      .where(eq(users.id, params.userId));
+
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'user.status',
+      targetType: 'user',
+      targetId: params.userId,
+      payload: { status: body.status },
+      ip: request.ip,
+    });
+
+    return { userId: params.userId, status: body.status };
+  });
+
+  /**
+   * Выдача билетов: бонус за активность, компенсация или тест магазина.
+   * Пишется в журнал билетов с причиной `adjust`, чтобы было видно, откуда взялись.
+   */
+  app.post('/api/admin/tickets/grant', { preHandler: requireSuperAdmin }, async (request) => {
+    const body = parseBody(
+      z.object({
+        userId: UserId,
+        amount: z.coerce.number().int().min(1).max(100_000),
+        note: z.string().trim().max(200).optional(),
+      }),
+      request.body,
+    );
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    await requireUser(db, body.userId);
+
+    await db.insert(ticketEntries).values({
+      userId: body.userId,
+      amount: body.amount,
+      reason: 'adjust',
+      note: body.note ?? `выдача администратором ${user.nickname}`,
+    });
+
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'tickets.grant',
+      targetType: 'user',
+      targetId: body.userId,
+      payload: { amount: body.amount, note: body.note ?? null },
+      ip: request.ip,
+    });
+
+    return { ok: true, amount: body.amount };
+  });
+
   app.post('/api/admin/invites', { preHandler: requireAdmin }, async (request, reply) => {
     const body = parseBody(CreateInvitesBody, request.body);
     const { user } = getAuth(request);

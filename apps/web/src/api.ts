@@ -258,8 +258,12 @@ export interface AdminPlayerRow {
   id: string;
   nickname: string;
   role: Role;
+  /** active | blocked */
+  status: string;
   createdAt: string;
   balance: number;
+  /** Билеты активности: видно, сколько у человека на руках. */
+  tickets: number;
   seated: boolean;
 }
 
@@ -819,6 +823,36 @@ export const api = {
     request<{ invites: InviteRow[] }>('/api/admin/invites', {
       method: 'POST',
       body: JSON.stringify({ count, expiresInDays }),
+    }),
+
+  createTable: (input: { name: string; smallBlind: number; bigBlind: number; maxSeats: number }) =>
+    request<{ table: { id: string } }>('/api/admin/tables', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  setTableStatus: (tableId: string, status: 'open' | 'paused' | 'closed') =>
+    request<{ id: string; status: string }>(`/api/admin/tables/${tableId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  clearTable: (tableId: string) =>
+    request<{ removed: number; refunded: number }>('/api/admin/tables/clear', {
+      method: 'POST',
+      body: JSON.stringify({ tableId }),
+    }),
+
+  setUserStatus: (userId: string, status: 'active' | 'blocked') =>
+    request<{ userId: string; status: string }>(`/api/admin/users/${userId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  grantTickets: (userId: string, amount: number, note?: string) =>
+    request<{ ok: boolean; amount: number }>('/api/admin/tickets/grant', {
+      method: 'POST',
+      body: JSON.stringify({ userId, amount, note }),
     }),
 
   setUserRole: (userId: string, role: 'player' | 'dealer' | 'admin') =>

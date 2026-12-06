@@ -22,7 +22,9 @@ export type AuditAction =
 | 'tournament.prepare'
   | 'backup.create'
   | 'rating.award'
-  | 'rating.anchor';
+  | 'rating.anchor'
+  | 'user.status'
+  | 'tickets.grant';
 
 export interface AuditInput {
   actorId: string | null;

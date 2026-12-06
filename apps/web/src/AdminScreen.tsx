@@ -10,6 +10,7 @@ import {
   type RakeReport,
   type PublicUser,
   type BackupItem,
+  type TableSummary,
 } from './api';
 import { formatChips } from './format';
 
@@ -18,7 +19,7 @@ interface AdminScreenProps {
   onBack: () => void;
 }
 
-type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups' | 'awards';
+type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups' | 'awards' | 'tables';
 
 const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: 'Обзор' },
@@ -29,6 +30,7 @@ const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'audit', label: 'Аудит' },
   { id: 'backups', label: 'Бэкапы' },
   { id: 'awards', label: 'Награды' },
+  { id: 'tables', label: 'Столы' },
 ];
 
 const TABS = BASE_TABS;
@@ -108,7 +110,11 @@ const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
 const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [weeks, setWeeks] = useState<Array<{ number: number; current: boolean }>>([]);
   const [awardBusy, setAwardBusy] = useState<number | null>(null);
-  const [awardNotice, setAwardNotice] = useState<string | null>(null);
+const [awardNotice, setAwardNotice] = useState<string | null>(null);
+  const [tables, setTables] = useState<TableSummary[] | null>(null);
+  const [tableBlinds, setTableBlinds] = useState('5/10');
+  const [tableSeats, setTableSeats] = useState('6');
+  const [tableName, setTableName] = useState('');
   const [days, setDays] = useState(7);
   const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'custom'>('week');
   const [customFrom, setCustomFrom] = useState('');
@@ -221,6 +227,110 @@ const [backupNotice, setBackupNotice] = useState<string | null>(null);
     [],
   );
 
+  const loadTables = useCallback(async (): Promise<void> => {
+    try {
+      const response = await api.getTables();
+      setTables(response.tables);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить столы');
+    }
+  }, []);
+
+  /** Освободить стол: все встают, стеки возвращаются в кошельки. */
+  const clearTable = useCallback(async (tableId: string): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.clearTable(tableId);
+      await loadTables();
+      setNotice('Стол освобождён');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось освободить стол');
+    } finally {
+      setBusy(false);
+    }
+  }, [loadTables]);
+
+  /** Пауза или закрытие стола: стеки остаются, стол уходит из лобби. */
+  const setTableStatus = useCallback(
+    async (tableId: string, status: 'open' | 'paused' | 'closed'): Promise<void> => {
+      setBusy(true);
+      setError(null);
+      try {
+        await api.setTableStatus(tableId, status);
+        await loadTables();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Не удалось сменить статус');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [loadTables],
+  );
+
+  const createTable = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const [small, big] = tableBlinds.split('/').map((value) => Number(value.trim()));
+      if (!small || !big) throw new Error('Блайнды в формате 5/10');
+      await api.createTable({
+        name: tableName.trim() || ("Стол " + tableBlinds),
+        smallBlind: small,
+        bigBlind: big,
+        maxSeats: Number(tableSeats),
+      });
+      setTableName('');
+      await loadTables();
+      setNotice('Стол создан');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось создать стол');
+    } finally {
+      setBusy(false);
+    }
+  }, [tableBlinds, tableSeats, tableName, loadTables]);
+
+  /** Выдать билеты: бонус за активность или тест магазина. */
+  const grantTickets = useCallback(
+    async (player: AdminPlayerRow): Promise<void> => {
+      const raw = window.prompt(`Сколько билетов выдать ${player.nickname}?`, '10');
+      const amount = Number(raw);
+      if (!raw || !Number.isFinite(amount) || amount <= 0) return;
+
+      setBusy(true);
+      setError(null);
+      try {
+        await api.grantTickets(player.id, Math.round(amount), 'выдача в админке');
+        await loadPlayers(search);
+        setNotice(`Выдано ${Math.round(amount)} билетов: ${player.nickname}`);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Не удалось выдать билеты');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [search, loadPlayers],
+  );
+
+  /** Блокировка: доступ закрывается, история и баланс остаются. */
+  const toggleStatus = useCallback(
+    async (player: AdminPlayerRow): Promise<void> => {
+      setBusy(true);
+      setError(null);
+      try {
+        const next = player.status === 'blocked' ? 'active' : 'blocked';
+        await api.setUserStatus(player.id, next);
+        await loadPlayers(search);
+        setNotice(next === 'blocked' ? `Заблокирован: ${player.nickname}` : `Разблокирован: ${player.nickname}`);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Не удалось сменить статус');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [search, loadPlayers],
+  );
+
   const loadBackups = useCallback(async (): Promise<void> => {
     try {
       const response = await api.getBackups();
@@ -289,6 +399,7 @@ const [backupNotice, setBackupNotice] = useState<string | null>(null);
   if (tab === 'audit' && audit === null) void loadAudit();
   if (tab === 'backups' && backups === null) void loadBackups();
   if (tab === 'awards' && weeks.length === 0) void loadWeeks();
+  if (tab === 'tables' && tables === null) void loadTables();
   }, [tab, players, invites, audit, tournaments, loadPlayers, loadInvites, loadAudit, loadTournaments]);
 
   async function createInvites(): Promise<void> {
@@ -976,10 +1087,31 @@ const [backupNotice, setBackupNotice] = useState<string | null>(null);
                 <span className="admin-row-main">
                   <span className="admin-name">{player.nickname}</span>
                   <span className="admin-meta">
-                    {player.role} · {player.seated ? 'за столом' : 'в лобби'}
+                    {player.role} · {player.tickets} бил. ·{' '}
+                    {player.status === 'blocked' ? 'заблокирован' : player.seated ? 'за столом' : 'в лобби'}
                   </span>
                 </span>
                 <span className="admin-balance">{formatChips(player.balance)}</span>
+                {user.role === 'super_admin' && (
+                  <button
+                    type="button"
+                    className="admin-action"
+                    onClick={() => void grantTickets(player)}
+                    disabled={busy}
+                  >
+                    + билеты
+                  </button>
+                )}
+                {user.role === 'super_admin' && (
+                  <button
+                    type="button"
+                    className="admin-action"
+                    onClick={() => void toggleStatus(player)}
+                    disabled={busy}
+                  >
+                    {player.status === 'blocked' ? 'Разблок' : 'Блок'}
+                  </button>
+                )}
                 {user.role === 'super_admin' && player.role === 'player' && (
                   <button
                     type="button"
@@ -1074,6 +1206,101 @@ const [backupNotice, setBackupNotice] = useState<string | null>(null);
             {backups?.length === 0 && <li className="muted small">Копий пока нет.</li>}
           </ul>
         </section>
+      )}
+
+      {tab === 'tables' && (
+        <>
+          <section className="ultra-card">
+            <div className="card-head">
+              <h3 className="card-title">Создать стол</h3>
+            </div>
+            <div className="field-row">
+              <label className="field">
+                <span className="field-label">Название</span>
+                <input
+                  className="input"
+                  value={tableName}
+                  placeholder="Стол 5/10"
+                  onChange={(event) => setTableName(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Блайнды</span>
+                <input
+                  className="input"
+                  value={tableBlinds}
+                  placeholder="5/10"
+                  onChange={(event) => setTableBlinds(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Мест</span>
+                <select
+                  className="input"
+                  value={tableSeats}
+                  onChange={(event) => setTableSeats(event.target.value)}
+                >
+                  <option value="2">2 (Heads-Up)</option>
+                  <option value="6">6-max</option>
+                  <option value="9">9-max</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="brutal-button is-primary"
+                onClick={() => void createTable()}
+                disabled={busy}
+              >
+                Создать
+              </button>
+            </div>
+          </section>
+
+          <ul className="admin-list">
+            {tables?.map((table) => (
+              <li key={table.id} className="admin-row">
+                <span className="admin-row-main">
+                  <span className="admin-name">{table.name}</span>
+                  <span className="admin-meta">
+                    {table.smallBlind}/{table.bigBlind} ·{' '}
+                    {table.maxSeats === 2 ? 'Heads-Up' : `${table.maxSeats}-max`} ·{' '}
+                    {table.seated}/{table.maxSeats}
+                  </span>
+                  {table.players.length > 0 && (
+                    <span className="admin-meta">
+                      {table.players.map((player) => `${player.nickname} ${player.stack}`).join(' · ')}
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="admin-action"
+                  onClick={() => void clearTable(table.id)}
+                  disabled={busy}
+                >
+                  Освободить
+                </button>
+                <button
+                  type="button"
+                  className="admin-action"
+                  onClick={() => void setTableStatus(table.id, 'paused')}
+                  disabled={busy}
+                >
+                  Пауза
+                </button>
+                <button
+                  type="button"
+                  className="admin-action"
+                  onClick={() => void setTableStatus(table.id, 'open')}
+                  disabled={busy}
+                >
+                  Открыть
+                </button>
+              </li>
+            ))}
+            {tables?.length === 0 && <li className="muted small">Столов нет.</li>}
+          </ul>
+        </>
       )}
 
       {tab === 'awards' && (
