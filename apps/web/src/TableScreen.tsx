@@ -8,6 +8,7 @@ import {
   type TableStatePayload,
 } from './api';
 import { formatChips } from './format';
+import { TIMING, useAnimatedNumber, useBoardReveal } from './table-timing';
 import { CardBack, CardSlot, PlayingCard } from './PlayingCard';
 import { getSocket } from './socket';
 
@@ -478,6 +479,11 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
       ]
     : [];
 
+  // Улица приходит целиком, но показываем карты по одной: так флоп «собирается»
+  // перед глазами, и игрок успевает связать его со своей рукой.
+  const revealedBoardCount = useBoardReveal(boardCards);
+  const visibleBoard = boardCards.slice(0, revealedBoardCount);
+
   const seatOffset = mySeat?.seatIndex ?? 0;
 
   /**
@@ -535,6 +541,56 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
     if (mySeat) setSittingOut(mySeat.isSittingOut);
   }, [mySeat?.isSittingOut]);
 
+  /**
+   * Банк едет к победителю. Отдельный полёт от «фишки в банк»: здесь фишки
+   * идут из центра к панели выигравшего, и это единственный момент, когда
+   * деньги меняют владельца на экране.
+   */
+  useEffect(() => {
+    if (!view || view.inHand || !state?.lastHand) return;
+
+    const rect = tableRef.current?.getBoundingClientRect();
+    const payouts = state.lastHand.payouts ?? [];
+    if (payouts.length === 0) return;
+
+    const spawned: Array<{
+      id: string;
+      left: number;
+      top: number;
+      dx: number;
+      dy: number;
+      delay: number;
+    }> = [];
+
+    for (const payout of payouts) {
+      const seat = view.seats.find((entry) => entry.userId === payout.playerId);
+      if (!seat) continue;
+
+      const anchor = betAnchor(seat.seatIndex, view.seats, seatOffset, view.table.maxSeats);
+      const dx = rect ? ((anchor.left - 50) / 100) * rect.width : 0;
+      const dy = rect ? ((anchor.top - 18) / 100) * rect.height : 0;
+
+      spawned.push({
+        id: `pot-${payout.playerId}-${Date.now()}`,
+        left: 50,
+        top: 18,
+        dx,
+        dy,
+        delay: spawned.length * 60,
+      });
+    }
+
+    if (spawned.length === 0) return;
+
+    setFlights((current) => [...current, ...spawned]);
+    const ids = new Set(spawned.map((flight) => flight.id));
+    const timer = window.setTimeout(() => {
+      setFlights((current) => current.filter((flight) => !ids.has(flight.id)));
+    }, 900);
+
+    return () => window.clearTimeout(timer);
+  }, [state?.lastHand?.handId, view?.inHand, seatOffset]);
+
   const showResults = Boolean(view && !view.inHand && state?.lastHand);
   const winners = useMemo(() => {
     const map = new Map<string, number>();
@@ -557,7 +613,9 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
     return parts.length > 0 ? parts.join(', ') : null;
   }, [showResults, state, view, winners]);
 
-  const pot = view?.potTotal ?? 0;
+const pot = view?.potTotal ?? 0;
+  // Банк догоняет новое значение плавно: скачок числа читается как сбой.
+  const shownPot = useAnimatedNumber(showResults && state?.lastHand ? state.lastHand.pot : pot);
 
     const potTotal = pot;
 
@@ -733,10 +791,10 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
         <div className="poker-table" ref={tableRef}>
           <div className="pot-container">
             <span className="pot-label">Общий банк</span>
-            <span className="pot-amount">{formatChips(showResults && state?.lastHand ? state.lastHand.pot : pot)}</span>
+            <span className="pot-amount">{formatChips(shownPot)}</span>
           </div>
 
-          <div className="board">
+<div className="board" data-revealed={revealedBoardCount} data-total={boardCards.length}>
             {boardCards.length === 0 ? (
               <span className="board-hint">
                 {view?.inHand
@@ -747,10 +805,10 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
               </span>
             ) : (
               <>
-                {boardCards.map((card) => (
-                  <PlayingCard key={card} card={card} />
+                {visibleBoard.map((card) => (
+                  <PlayingCard key={card} card={card} dealt />
                 ))}
-                {Array.from({ length: 5 - boardCards.length }).map((_, index) => (
+                {Array.from({ length: 5 - visibleBoard.length }).map((_, index) => (
                   <CardSlot key={`slot-${index}`} />
                 ))}
               </>
@@ -804,6 +862,7 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
                         : null
                     }
                     inHand={view.inHand}
+                    dealDelay={index * TIMING.dealCard}
                   />
                 );
               });
@@ -1135,6 +1194,8 @@ interface SeatBoxProps {
   winAmount: number;
   rankLabel: string | null;
   inHand: boolean;
+  /** Задержка появления карт: раздача идёт волной по кругу стола. */
+  dealDelay: number;
 }
 
 function SeatBox({
@@ -1150,6 +1211,7 @@ function SeatBox({
   winAmount,
   rankLabel,
   inHand,
+  dealDelay,
 }: SeatBoxProps): React.JSX.Element {
   const isWinner = winAmount > 0;
 
@@ -1164,7 +1226,13 @@ function SeatBox({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ left: `${position.left}%`, top: `${position.top}%` }}
+      style={
+        {
+          left: `${position.left}%`,
+          top: `${position.top}%`,
+          ['--deal-delay' as string]: `${dealDelay}ms`,
+        } as React.CSSProperties
+      }
     >
       {seat.isSelf && ownCards && ownCards.length > 0 && (
         <div className="hero-cards">
@@ -1200,7 +1268,7 @@ function SeatBox({
       {!seat.isSelf && (revealedCards || (inHand && !seat.isFolded)) && (
         <div className="seat-cards">
           {revealedCards
-            ? revealedCards.map((card) => <PlayingCard key={card} card={card} />)
+            ? revealedCards.map((card) => <PlayingCard key={card} card={card} flip />)
             : [0, 1].map((index) => <CardBack key={index} />)}
         </div>
       )}

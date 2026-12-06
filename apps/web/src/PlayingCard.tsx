@@ -12,6 +12,10 @@ interface PlayingCardProps {
   card: string;
   size?: CardSize;
   dim?: boolean;
+  /** Карта только что легла на стол: играем короткий влёт из центра. */
+  dealt?: boolean;
+  /** Вскрытие: карта переворачивается лицом вверх. */
+  flip?: boolean;
 }
 
 /**
@@ -22,6 +26,8 @@ export function PlayingCard({
   card,
   size = 'normal',
   dim = false,
+  dealt = false,
+  flip = false,
 }: PlayingCardProps): React.JSX.Element {
   const rank = card.slice(0, -1);
   const suit = card.slice(-1);
@@ -37,6 +43,8 @@ export function PlayingCard({
         size === 'small' ? 'is-small' : '',
         red ? 'is-red' : 'is-black',
         dim ? 'is-dim' : '',
+        dealt ? 'is-dealt' : '',
+        flip ? 'is-flip' : '',
       ]
         .filter(Boolean)
         .join(' ')}

@@ -35,9 +35,19 @@ const rebuyTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number }
 const botTimers = new Map<string, { handle: NodeJS.Timeout; key: string }>();
 
 /** Паузы: на смену улицы и на показ результата раздачи. */
-const STREET_PAUSE_MS = 1_200;
-const SHOWDOWN_PAUSE_MS = 4_000;
-const NEXT_HAND_MS = 1_800;
+/**
+ * Темп раздачи на сервере. Должен совпадать с клиентским `table-timing.ts`:
+ * клиент за это время доигрывает появление карт, сервер держит торговлю.
+ * Разные паузы по улицам не случайны — флоп надо собрать целиком, к риверу
+ * глаз уже в ритме.
+ */
+const STREET_PAUSE_MS: Record<string, number> = {
+  flop: 620,
+  turn: 450,
+  river: 550,
+};
+const SHOWDOWN_PAUSE_MS = 2_600;
+const NEXT_HAND_MS = 1_000;
 
 const lastStageByTable = new Map<string, string>();
 const streetPauseUntil = new Map<string, number>();
@@ -205,7 +215,7 @@ export async function broadcastTable(tableId: string): Promise<void> {
     stageNow !== previousStage &&
     (stageNow === 'flop' || stageNow === 'turn' || stageNow === 'river')
   ) {
-    streetPauseUntil.set(tableId, Date.now() + STREET_PAUSE_MS);
+    streetPauseUntil.set(tableId, Date.now() + (STREET_PAUSE_MS[stageNow] ?? 500));
   }
   lastStageByTable.set(tableId, stageNow ?? '');
 

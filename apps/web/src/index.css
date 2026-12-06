@@ -6424,3 +6424,91 @@ body {
 .buyin-input:focus {
   border-color: #fff;
 }
+
+/* ==================== ���� ������� ==================== */
+
+/* �����, ������ ��� ���������� �� ����: �������� ��� �� ������ � ��������. */
+.pcard.is-dealt {
+  animation: deal-board 300ms var(--ease-out) both;
+}
+
+@keyframes deal-board {
+  from {
+    opacity: 0;
+    transform: translate(-40%, -55%) scale(0.84) rotate(-6deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(2deg);
+  }
+}
+
+/* ������� ��� ������ �� ����� �����: ����� ������ ��� ����� �������. */
+.seat-cards .pcard,
+.my-hand .pcard {
+  animation-delay: var(--deal-delay, 0ms);
+}
+
+.seat-cards .pcard:nth-child(2),
+.my-hand .pcard:nth-child(2) {
+  animation-delay: calc(var(--deal-delay, 0ms) + 120ms);
+}
+
+/* ��������: ����� ���������������� ����� �����, �� ������� �� ������. */
+.pcard.is-flip {
+  animation: flip-in 260ms var(--ease-out) both;
+  animation-delay: var(--deal-delay, 0ms);
+}
+
+/* ������ ������ ���������� � ���������� ������. */
+.vip-badge.is-dealer {
+  animation: dealer-move 220ms var(--ease-out) both;
+}
+
+@keyframes dealer-move {
+  from {
+    opacity: 0;
+    transform: scale(0.72) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* ������ ������������� ������ ��� �������� ����. */
+.player.is-winner {
+  animation: winner-glow 520ms var(--ease-out) both;
+}
+
+@keyframes winner-glow {
+  from {
+    box-shadow: 0 0 0 0 rgba(255, 215, 106, 0);
+  }
+  40% {
+    box-shadow: 0 0 0 3px rgba(255, 215, 106, 0.55);
+  }
+  to {
+    box-shadow: 0 0 0 0 rgba(255, 215, 106, 0);
+  }
+}
+
+/* �������� � ���������� ��������: �������� �� ����� � ����� ����. */
+@media (prefers-reduced-motion: reduce) {
+  .pcard,
+  .pcard.is-dealt,
+  .pcard.is-flip,
+  .seat-cards .pcard,
+  .my-hand .pcard,
+  .vip-badge.is-dealer,
+  .player.is-winner,
+  .chip-flight,
+  .coin-fly {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
