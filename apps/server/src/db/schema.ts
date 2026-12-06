@@ -36,6 +36,8 @@ export const users = pgTable(
     verifiedBy: uuid('verified_by'),
     verifiedAt: ts('verified_at'),
     isBot: boolean('is_bot').notNull().default(false),
+    age: integer('age'),
+    about: text('about'),
     consentVersion: text('consent_version'),
     consentAt: ts('consent_at'),
     failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),

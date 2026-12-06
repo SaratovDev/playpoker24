@@ -306,6 +306,40 @@ export interface ShopView {
   items: ShopItem[];
 }
 
+export interface PublicProfile {
+  nickname: string;
+  role: string;
+  status: string;
+  age: number | null;
+  about: string | null;
+  createdAt: string;
+  balance: number;
+  stats: { hands: number; net: number; wins: number };
+  isSelf: boolean;
+  canSeeEconomy: boolean;
+}
+
+export interface ProfileHand {
+  id: string;
+  handNumber: number;
+  tableName: string;
+  bigBlind: number;
+  startedAt: string;
+  pot: number;
+  board: unknown;
+  net: number;
+  holeCards: string[] | null;
+}
+
+export interface EconomyEntry {
+  id: number;
+  amount: number;
+  balanceAfter: number;
+  reason: string;
+  note: string | null;
+  createdAt: string;
+}
+
 export interface AuthConfig {
   registrationMode: 'invite' | 'open';
   consentVersion: string;
@@ -592,6 +626,28 @@ export const api = {
     request<{ userId: string; role: string }>(`/api/admin/users/${userId}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role }),
+    }),
+  /** Публичный профиль по нику (регистр и кириллица допустимы). */
+  getProfile: (nickname: string) =>
+    request<{ profile: PublicProfile }>(`/api/profile/${encodeURIComponent(nickname)}`),
+
+  /** Последние раздачи игрока для публичного профиля. */
+  getProfileHands: (nickname: string, limit = 20) =>
+    request<{ hands: ProfileHand[] }>(
+      `/api/profile/${encodeURIComponent(nickname)}/hands?limit=${limit}`,
+    ),
+
+  /** История экономики: сервер отдаёт только админам. */
+  getProfileLedger: (nickname: string) =>
+    request<{ entries: EconomyEntry[] }>(
+      `/api/profile/${encodeURIComponent(nickname)}/ledger`,
+    ),
+
+  /** Правка своего профиля: возраст и «о себе». */
+  updateProfile: (input: { age?: number | null; about?: string | null }) =>
+    request<{ ok: boolean }>('/api/profile/me', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
     }),
   /** Витрина магазина: товары, цены и баланс билетов. */
   getShop: () => request<ShopView>('/api/shop'),
