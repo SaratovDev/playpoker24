@@ -1,6 +1,6 @@
 [Unit]
 Description=Poker club server
-Documentation=https://github.com/your-org/poker-engine
+Documentation=https://github.com/SaratovDev/playpoker24
 After=network-online.target
 Wants=network-online.target
 
@@ -28,12 +28,17 @@ StandardError=journal
 SyslogIdentifier=club
 
 # Ограничения: серверу не нужны права root.
+#
 # ProtectHome намеренно не включаем: corepack держит pnpm в домашнем кэше
 # пользователя, и с закрытым home сервис не запустится.
+#
+# ReadWritePaths тоже не задаём: ProtectSystem=full делает read-only только
+# /usr, /boot, /efi и /etc, а /srv остаётся записываемым. Если перечислить
+# здесь несуществующий каталог (например, .data при работе на PostgreSQL),
+# systemd падает на монтировании с 226/NAMESPACE и сервис не стартует.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ReadWritePaths=/srv/poker/apps/server/.data /srv/poker/apps/server/backups
 
 [Install]
 WantedBy=multi-user.target
