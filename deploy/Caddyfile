@@ -7,7 +7,7 @@
 # Сертификат Let's Encrypt Caddy получит и обновит сам — при условии,
 # что DNS уже указывает на этот сервер и открыты порты 80 и 443.
 
-club.example.com {
+playpoker24.online {
 	encode gzip zstd
 
 	# Фронтенд: собранная статика из apps/web/dist
