@@ -21,6 +21,8 @@
     "verify:realtime": "pnpm --filter @club/server verify:realtime",
     "verify:tableapi": "pnpm --filter @club/server verify:tableapi",
     "test:betting": "pnpm --filter @club/server test:betting",
+    "test:money": "pnpm --filter @club/server test:money",
+    "test": "pnpm test:betting && pnpm test:money",
     "create-admin": "pnpm --filter @club/server create-admin",
     "invite": "pnpm --filter @club/server invite",
     "seed": "pnpm --filter @club/server seed",

@@ -18,6 +18,7 @@
     "verify:realtime": "tsx src/scripts/verify-realtime.ts",
     "verify:tableapi": "tsx src/scripts/verify-tableapi.ts",
     "test:betting": "tsx src/scripts/test-betting.ts",
+    "test:money": "tsx src/scripts/test-money.ts",
     "create-admin": "tsx src/scripts/create-admin.ts",
     "invite": "tsx src/scripts/make-invite.ts",
     "seed": "tsx src/scripts/seed-demo.ts",
