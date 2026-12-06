@@ -9,9 +9,9 @@ import { formatChips } from './format';
 
 interface ProfileScreenProps {
   user: PublicUser;
-  onOpenShop: () => void;
   onOpenHistory: () => void;
   onOpenAdmin: () => void;
+  onOpenShop: () => void;
   onOpenPublic: (nickname: string) => void;
   onLogout: () => void;
 }
@@ -22,15 +22,24 @@ const ROLE_LABEL: Record<string, string> = {
   super_admin: 'Супер-админ',
 };
 
-/**
- * Свой профиль: баланс, билеты, статистика и правка «о себе».
- * Экономика и билеты живут здесь, а не в главном экране.
- */
+/** Пять стенок профиля. Уникальные появятся в магазине. */
+export const BANNERS: ReadonlyArray<{ key: string; label: string; color: string }> = [
+  { key: 'burgundy', label: 'Бордо', color: '#800000' },
+  { key: 'crimson', label: 'Алый', color: '#c01010' },
+  { key: 'emerald', label: 'Изумруд', color: '#0b6b3a' },
+  { key: 'royal', label: 'Индиго', color: '#16307a' },
+  { key: 'violet', label: 'Фиалка', color: '#4b0082' },
+];
+
+function bannerColor(key: string | undefined): string {
+  return BANNERS.find((banner) => banner.key === key)?.color ?? BANNERS[0]!.color;
+}
+
 export function ProfileScreen({
   user,
-  onOpenShop,
   onOpenHistory,
   onOpenAdmin,
+  onOpenShop,
   onOpenPublic,
   onLogout,
 }: ProfileScreenProps): React.JSX.Element {
@@ -39,6 +48,7 @@ export function ProfileScreen({
   const [editing, setEditing] = useState(false);
   const [age, setAge] = useState('');
   const [about, setAbout] = useState('');
+  const [banner, setBanner] = useState('burgundy');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,10 +59,12 @@ export function ProfileScreen({
         api.getProfile(user.nickname),
         api.getTickets().catch(() => null),
       ]);
-      setProfile(profileResponse.profile);
+      const data = profileResponse.profile;
+      setProfile(data);
       setTickets(ticketsResponse);
-      setAge(profileResponse.profile.age ? String(profileResponse.profile.age) : '');
-      setAbout(profileResponse.profile.about ?? '');
+      setAge(data.age ? String(data.age) : '');
+      setAbout(data.about ?? '');
+      setBanner(data.bannerColor || 'burgundy');
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось загрузить профиль');
@@ -71,6 +83,7 @@ export function ProfileScreen({
       await api.updateProfile({
         age: age.trim() ? Number(age) : null,
         about: about.trim() ? about.trim() : null,
+        bannerColor: banner,
       });
       setNotice('Профиль сохранён');
       setEditing(false);
@@ -82,123 +95,142 @@ export function ProfileScreen({
     }
   }
 
+  /** Стенка меняется сразу по клику: это же настройка профиля. */
+  async function pickBanner(key: string): Promise<void> {
+    setBanner(key);
+    try {
+      await api.updateProfile({ bannerColor: key });
+      setProfile((current) => (current ? { ...current, bannerColor: key } : current));
+    } catch {
+      setError('Не удалось сменить стенку');
+    }
+  }
+
   const isStaff = user.role === 'admin' || user.role === 'super_admin';
+  const wall = bannerColor(profile?.bannerColor ?? banner);
 
   return (
-    <main className="page tab-page">
-      <header className="tab-header">
-        <h1 className="tab-title">Профиль</h1>
-        <p className="tab-sub">{ROLE_LABEL[profile?.role ?? user.role] ?? user.role}</p>
-      </header>
-
-      <section className="flat-card profile-head">
-        <div className="profile-avatar" aria-hidden="true">
+    <main className="page brutal-page">
+      <section className="profile-wall" style={{ background: wall }}>
+        <div className="profile-wall-avatar" aria-hidden="true">
           {user.nickname.slice(0, 1).toUpperCase()}
         </div>
-        <div className="profile-head-text">
+        <div className="profile-wall-text">
           <button
             type="button"
-            className="profile-nickname"
+            className="profile-wall-name"
             onClick={() => onOpenPublic(user.nickname)}
           >
             {user.nickname}
           </button>
-          <p className="profile-meta">
-            {profile?.age ? `${profile.age} лет · ` : ''}
+          <span className="profile-wall-role">{ROLE_LABEL[profile?.role ?? user.role] ?? user.role}</span>
+          <span className="profile-wall-meta">
+            {profile?.age ? `${profile.age} · ` : ''}
             в клубе с {new Date(profile?.createdAt ?? Date.now()).toLocaleDateString('ru-RU')}
-          </p>
+          </span>
         </div>
       </section>
 
+      <div className="profile-stats">
+        <div className="profile-stat">
+          <span>Фишки</span>
+          <strong>{formatChips(profile?.balance ?? 0)}</strong>
+        </div>
+        <div className="profile-stat">
+          <span>Билеты</span>
+          <strong>{tickets?.balance ?? 0}</strong>
+        </div>
+        <div className="profile-stat">
+          <span>Раздачи</span>
+          <strong>{profile?.stats.hands ?? 0}</strong>
+        </div>
+        <div className={profile && profile.stats.net >= 0 ? 'profile-stat is-profit' : 'profile-stat is-loss'}>
+          <span>Профит</span>
+          <strong>
+            {profile ? `${profile.stats.net > 0 ? '+' : ''}${formatChips(profile.stats.net)}` : '—'}
+          </strong>
+        </div>
+      </div>
+
       {error && (
-        <p className="form-note error" role="alert">
+        <p className="brutal-note is-error" role="alert">
           {error}
         </p>
       )}
       {notice && (
-        <p className="form-note" role="status">
+        <p className="brutal-note" role="status">
           {notice}
         </p>
       )}
 
-      <section className="profile-metrics">
-        <div className="flat-card metric">
-          <p className="metric-label">Баланс</p>
-          <p className="metric-value">{formatChips(profile?.balance ?? 0)}</p>
+      <div className="profile-actions">
+        <button type="button" className="brutal-button" onClick={onOpenHistory}>
+          История
+        </button>
+        <button type="button" className="brutal-button" onClick={onOpenShop}>
+          Магазин
+        </button>
+        {isStaff && (
+          <button type="button" className="brutal-button" onClick={onOpenAdmin}>
+            Админка
+          </button>
+        )}
+        <button type="button" className="brutal-button is-danger" onClick={onLogout}>
+          Выйти
+        </button>
+      </div>
+
+      <section className="brutal-block">
+        <div className="brutal-block-head">
+          <h3 className="brutal-block-sub">Стенка профиля</h3>
+          <span className="brutal-hint">уникальные — в магазине</span>
         </div>
-        <div className="flat-card metric">
-          <p className="metric-label">Раздач</p>
-          <p className="metric-value">{profile?.stats.hands ?? 0}</p>
-        </div>
-        <div className="flat-card metric">
-          <p className="metric-label">Итог</p>
-          <p className={profile && profile.stats.net >= 0 ? 'metric-value is-up' : 'metric-value is-down'}>
-            {profile ? `${profile.stats.net > 0 ? '+' : ''}${formatChips(profile.stats.net)}` : '—'}
-          </p>
+        <div className="banner-picker">
+          {BANNERS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={banner === item.key ? 'banner-swatch is-active' : 'banner-swatch'}
+              style={{ background: item.color }}
+              aria-label={item.label}
+              title={item.label}
+              onClick={() => void pickBanner(item.key)}
+            />
+          ))}
         </div>
       </section>
 
-      <button type="button" className="flat-card profile-row" onClick={onOpenShop}>
-        <span className="profile-row-text">
-          <span className="profile-row-title">Магазин недели</span>
-          <span className="profile-row-sub">
-            {tickets ? `${tickets.balance} билетов · ещё ${tickets.toNext} раздач до билета` : 'Билеты за активность'}
-          </span>
-        </span>
-        <span className="profile-row-arrow" aria-hidden="true">›</span>
-      </button>
-
-      <button type="button" className="flat-card profile-row" onClick={onOpenHistory}>
-        <span className="profile-row-text">
-          <span className="profile-row-title">История рук</span>
-          <span className="profile-row-sub">Раздачи, банки и результат</span>
-        </span>
-        <span className="profile-row-arrow" aria-hidden="true">›</span>
-      </button>
-
-      {isStaff && (
-        <button type="button" className="flat-card profile-row" onClick={onOpenAdmin}>
-          <span className="profile-row-text">
-            <span className="profile-row-title">Админка</span>
-            <span className="profile-row-sub">Игроки, рейк, турниры, аудит</span>
-          </span>
-          <span className="profile-row-arrow" aria-hidden="true">›</span>
-        </button>
-      )}
-
-      <section className="flat-card">
-        <div className="flat-card-head">
-          <h3 className="flat-card-title">О себе</h3>
-          <button type="button" className="link-button" onClick={() => setEditing(!editing)}>
+      <section className="brutal-block">
+        <div className="brutal-block-head">
+          <h3 className="brutal-block-sub">О себе</h3>
+          <button type="button" className="brutal-link" onClick={() => setEditing(!editing)}>
             {editing ? 'Отмена' : 'Редактировать'}
           </button>
         </div>
 
         {!editing && (
           <>
-            <p className="flat-text">
-              {profile?.about ? profile.about : 'Пока ничего не написано.'}
-            </p>
-            {profile?.age && <p className="flat-text muted">Возраст: {profile.age}</p>}
+            <p className="brutal-text">{profile?.about ? profile.about : 'Пока пусто.'}</p>
+            {profile?.age && <p className="brutal-text is-dim">Возраст: {profile.age}</p>}
           </>
         )}
 
         {editing && (
           <div className="profile-edit">
-            <label className="field">
-              <span className="field-label">Возраст</span>
+            <label className="brutal-field">
+              <span>Возраст</span>
               <input
-                className="input"
+                className="brutal-input"
                 inputMode="numeric"
                 placeholder="необязательно"
                 value={age}
                 onChange={(event) => setAge(event.target.value)}
               />
             </label>
-            <label className="field">
-              <span className="field-label">О себе</span>
+            <label className="brutal-field">
+              <span>О себе</span>
               <textarea
-                className="input profile-about"
+                className="brutal-input profile-about"
                 rows={4}
                 maxLength={400}
                 placeholder="Пара слов о себе"
@@ -208,7 +240,7 @@ export function ProfileScreen({
             </label>
             <button
               type="button"
-              className="btn btn-call admin-wide"
+              className="brutal-button is-primary"
               disabled={busy}
               onClick={() => void save()}
             >
@@ -217,13 +249,6 @@ export function ProfileScreen({
           </div>
         )}
       </section>
-
-      <button type="button" className="flat-card profile-row profile-logout" onClick={onLogout}>
-        <span className="profile-row-text">
-          <span className="profile-row-title">Выйти</span>
-          <span className="profile-row-sub">Завершить сессию на этом устройстве</span>
-        </span>
-      </button>
     </main>
   );
 }

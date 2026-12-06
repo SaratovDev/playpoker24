@@ -312,6 +312,7 @@ export interface PublicProfile {
   status: string;
   age: number | null;
   about: string | null;
+  bannerColor: string;
   createdAt: string;
   balance: number;
   stats: { hands: number; net: number; wins: number };
@@ -644,7 +645,11 @@ export const api = {
     ),
 
   /** Правка своего профиля: возраст и «о себе». */
-  updateProfile: (input: { age?: number | null; about?: string | null }) =>
+  updateProfile: (input: {
+    age?: number | null;
+    about?: string | null;
+    bannerColor?: string;
+  }) =>
     request<{ ok: boolean }>('/api/profile/me', {
       method: 'PATCH',
       body: JSON.stringify(input),

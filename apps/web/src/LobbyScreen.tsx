@@ -65,11 +65,11 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
   }
 
   return (
-    <main className="page tab-page">
-      <header className="tab-header">
+    <main className="page brutal-page">
+      <header className="brutal-header">
         <div className="lobby-top">
           <div>
-            <p className="tab-sub">Кэш-столы</p>
+            <p className="brutal-sub">Кэш-столы</p>
             <button type="button" className="profile-nickname" onClick={() => onOpenPublic(user.nickname)}>
               {user.nickname}
             </button>

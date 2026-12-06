@@ -20,7 +20,6 @@ type Route =
   | { kind: 'table'; tableId: string }
   | { kind: 'history' }
   | { kind: 'admin' }
-  | { kind: 'shop' }
   | { kind: 'tournament'; tournamentId: string }
   | { kind: 'public'; nickname: string };
 
@@ -35,8 +34,6 @@ function pathFor(route: Route): string {
       return '/history';
     case 'admin':
       return '/admin';
-    case 'shop':
-      return '/shop';
     case 'tournament':
       return `/tournament/${route.tournamentId}`;
     case 'public':
@@ -64,7 +61,7 @@ function routeFromPath(pathname: string): Route {
   if (path === '/support') return { kind: 'tab', tab: 'support' };
   if (path === '/history') return { kind: 'history' };
   if (path === '/admin') return { kind: 'admin' };
-  if (path === '/shop') return { kind: 'shop' };
+  if (path === '/shop') return { kind: 'tab', tab: 'shop' };
   if (path.startsWith('/table/')) return { kind: 'table', tableId: path.slice(7) };
   if (path.startsWith('/tournament/')) {
     return { kind: 'tournament', tournamentId: path.slice(12) };
@@ -185,6 +182,8 @@ export function App(): React.JSX.Element {
       {route.kind === 'tab' && route.tab === 'tournaments' && <TournamentsScreen />}
       {route.kind === 'tab' && route.tab === 'support' && <SupportScreen />}
 
+      {route.kind === 'tab' && route.tab === 'shop' && <ShopScreen />}
+
       {route.kind === 'tab' && route.tab === 'cash' && (
         <LobbyScreen
           user={user}
@@ -196,7 +195,7 @@ export function App(): React.JSX.Element {
       {route.kind === 'tab' && route.tab === 'profile' && (
         <ProfileScreen
           user={user}
-          onOpenShop={() => nav({ kind: 'shop' })}
+          onOpenShop={() => nav({ kind: 'tab', tab: 'shop' })}
           onOpenHistory={() => nav({ kind: 'history' })}
           onOpenAdmin={() => nav({ kind: 'admin' })}
           onOpenPublic={(nickname) => nav({ kind: 'public', nickname })}
@@ -238,14 +237,6 @@ export function App(): React.JSX.Element {
 
       {route.kind === 'admin' && (
         <AdminScreen user={user} onBack={() => nav({ kind: 'tab', tab: 'profile' })} />
-      )}
-
-      {route.kind === 'shop' && (
-        <ShopScreen
-          user={user}
-          onBack={() => nav({ kind: 'tab', tab: 'profile' })}
-          onChanged={() => undefined}
-        />
       )}
 
       {route.kind === 'tournament' && (

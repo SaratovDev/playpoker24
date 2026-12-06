@@ -38,6 +38,7 @@ export const users = pgTable(
     isBot: boolean('is_bot').notNull().default(false),
     age: integer('age'),
     about: text('about'),
+    bannerColor: text('banner_color').notNull().default('burgundy'),
     consentVersion: text('consent_version'),
     consentAt: ts('consent_at'),
     failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),

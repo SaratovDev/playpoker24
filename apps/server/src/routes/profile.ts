@@ -13,9 +13,12 @@ const HandsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+const BANNERS = ['burgundy', 'crimson', 'emerald', 'royal', 'violet'] as const;
+
 const ProfileUpdate = z.object({
   age: z.number().int().min(16).max(120).nullable().optional(),
   about: z.string().trim().max(400).nullable().optional(),
+  bannerColor: z.enum(BANNERS).optional(),
 });
 
 type Staff = boolean;
@@ -34,6 +37,7 @@ async function findUserByNickname(db: Awaited<ReturnType<typeof getDb>>, nicknam
       status: users.status,
       age: users.age,
       about: users.about,
+      bannerColor: users.bannerColor,
       createdAt: users.createdAt,
     })
     .from(users)
@@ -79,6 +83,7 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
         status: target.status,
         age: target.age,
         about: target.about,
+        bannerColor: target.bannerColor,
         createdAt: target.createdAt,
         balance: wallet.balance,
         stats: {
@@ -183,11 +188,15 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
     const { user } = getAuth(request);
     const db = await getDb();
 
-    const patch: { age?: number | null; about?: string | null; updatedAt: Date } = {
-      updatedAt: new Date(),
-    };
+    const patch: {
+      age?: number | null;
+      about?: string | null;
+      bannerColor?: string;
+      updatedAt: Date;
+    } = { updatedAt: new Date() };
     if (body.age !== undefined) patch.age = body.age;
     if (body.about !== undefined) patch.about = body.about;
+    if (body.bannerColor !== undefined) patch.bannerColor = body.bannerColor;
 
     await db.update(users).set(patch).where(eq(users.id, user.id));
 
