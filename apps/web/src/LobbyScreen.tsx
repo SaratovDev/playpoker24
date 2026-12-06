@@ -196,53 +196,53 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
 
       <section className="lobby-block">
         {tables?.map((table) => (
-          <article key={table.id} className="flat-card table-row">
-            <header className="table-card-head">
-              <div className="table-card-title">
+          <article key={table.id} className="table-row">
+            <div className="table-card-info">
+              <div className="table-card-head">
                 <span className="table-card-name">{table.name}</span>
                 <span className="table-card-kind">
                   {table.maxSeats === 2 ? 'Heads-Up' : `${table.maxSeats}-max`}
                 </span>
               </div>
-              <span className="table-card-blinds">
-                {table.smallBlind} / {table.bigBlind}
-              </span>
-            </header>
 
-            <div className="table-card-players">
-              {table.players.length === 0 && (
-                <span className="table-card-empty">Стол свободен</span>
-              )}
-              {table.players.map((player) => (
-                <span key={player.userId} className="table-card-player">
-                  <button
-                    type="button"
-                    className="table-card-nick"
-                    onClick={() => onOpenPublic(player.nickname)}
-                  >
-                    {player.nickname}
-                  </button>
-                  <span className="table-card-stack">{formatChips(player.stack)}</span>
-                </span>
-              ))}
+              <span className="table-card-blinds">
+                NL Blinds: {table.smallBlind}/{table.bigBlind}
+              </span>
+
+              <span className="table-card-seats">
+                {table.seated}/{table.maxSeats} игроков
+              </span>
+
+              <div className="table-card-players">
+                {table.players.length === 0 && (
+                  <span className="table-card-empty">Стол свободен</span>
+                )}
+                {table.players.map((player) => (
+                  <span key={player.userId} className="table-card-player">
+                    <button
+                      type="button"
+                      className="table-card-nick"
+                      onClick={() => onOpenPublic(player.nickname)}
+                    >
+                      {player.nickname}
+                    </button>
+                    <span className="table-card-stack">{formatChips(player.stack)}</span>
+                  </span>
+                ))}
+              </div>
             </div>
 
-            <footer className="table-card-foot">
-              <span className="table-card-seats">
-                {table.seated}/{table.maxSeats}
-              </span>
-              <button
-                type="button"
-                className="btn btn-call table-row-action"
-                disabled={table.seated >= table.maxSeats}
-                onClick={() => {
-                  setModalError(null);
-                  setBuyinFor(table);
-                }}
-              >
-                {table.seated >= table.maxSeats ? 'Полный' : 'Сесть'}
-              </button>
-            </footer>
+            <button
+              type="button"
+              className="btn btn-call table-row-action"
+              disabled={table.seated >= table.maxSeats}
+              onClick={() => {
+                setModalError(null);
+                setBuyinFor(table);
+              }}
+            >
+              {table.seated >= table.maxSeats ? 'Полный' : 'Сесть'}
+            </button>
           </article>
         ))}
       </section>

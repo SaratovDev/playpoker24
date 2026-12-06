@@ -6814,39 +6814,48 @@ body {
   color: #fff;
 }
 
-/* ==================== �����: �������� ����� ==================== */
+/* ==================== ЛОББИ: КАРТОЧКА СТОЛА ==================== */
 
+/* Карточка на всю ширину: слева вся информация, справа кнопка. */
 .table-row {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
   padding: 14px;
+  border: 2px solid var(--brutal-line);
+  background: rgba(26, 26, 26, 0.35);
+  text-align: left;
+}
+
+.table-card-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
 }
 
 .table-card-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.table-card-title {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .table-card-name {
   font-size: 18px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
   letter-spacing: -0.3px;
   text-transform: uppercase;
 }
 
 .table-card-kind {
-  align-self: flex-start;
   padding: 2px 6px;
   border: 1px solid var(--brutal-line);
   font-size: 9px;
@@ -6855,28 +6864,31 @@ body {
   color: var(--brutal-dim);
 }
 
-/* ����� � ������� ����� ��������. */
 .table-card-blinds {
   font-family: var(--brutal-font);
-  font-size: 24px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.5px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  color: #ddd;
+}
+
+.table-card-seats {
+  font-size: 11px;
+  color: var(--brutal-dim);
+  font-variant-numeric: tabular-nums;
 }
 
 .table-card-players {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 2px;
 }
 
 .table-card-player {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   font-size: 12px;
 }
 
@@ -6890,9 +6902,6 @@ body {
   font-weight: 700;
   cursor: pointer;
   text-decoration: underline dotted rgba(255, 255, 255, 0.35);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .table-card-nick:hover {
@@ -6900,7 +6909,6 @@ body {
 }
 
 .table-card-stack {
-  flex-shrink: 0;
   color: #999;
   font-variant-numeric: tabular-nums;
 }
@@ -6910,22 +6918,25 @@ body {
   color: var(--brutal-dim);
 }
 
-.table-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--brutal-line);
+/* Кнопка справа, по центру карточки. */
+.table-row-action {
+  flex-shrink: 0;
+  align-self: center;
 }
 
-.table-card-seats {
-  font-size: 11px;
-  color: var(--brutal-dim);
-  font-variant-numeric: tabular-nums;
-}
+@media (max-width: 520px) {
+  .table-row {
+    gap: 12px;
+  }
 
-/* ==================== �������: ������ ����� � ���� ==================== */
+  .table-card-name {
+    font-size: 16px;
+  }
+
+  .table-card-blinds {
+    font-size: 13px;
+  }
+}
 
 .prize-plaque {
   display: flex;
