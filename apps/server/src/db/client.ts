@@ -5,6 +5,7 @@ import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-post
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { Pool } from 'pg';
 import { config } from '../config';
+import { assertNoServer } from '../lib/server-lock';
 import * as schema from './schema';
 
 /**
@@ -17,7 +18,7 @@ import * as schema from './schema';
 
 export type Db = NodePgDatabase<typeof schema>;
 
-type Driver =
+export type Driver =
   | { readonly kind: 'pg'; readonly pool: Pool; readonly db: Db }
   | { readonly kind: 'pglite'; readonly client: PGlite; readonly dir: string; readonly db: Db };
 
@@ -31,6 +32,14 @@ async function createDriver(): Promise<Driver> {
   }
 
   const dir = path.resolve(config.PGLITE_DIR);
+
+  /**
+   * PGlite не блокирует каталог данных между процессами: два писателя
+   * теряют обновления (был случай с двойной проводкой на одно начисление).
+   * Поэтому второй процесс к базе не пускаем.
+   */
+  await assertNoServer('открытие базы PGlite');
+
   await mkdir(dir, { recursive: true });
 
   /**

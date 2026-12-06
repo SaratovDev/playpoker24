@@ -25,6 +25,21 @@ const EnvSchema = z.object({
   SESSION_TTL_DAYS: z.coerce.number().int().positive().max(365).default(30),
 
   WEB_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+
+  /**
+   * Резервные копии. Без них один сбой диска стирает балансы игроков,
+   * поэтому бэкап включён по умолчанию и выключается только явно.
+   */
+  BACKUP_ENABLED: z
+    .string()
+    .default('true')
+    .transform((value) => value !== 'false' && value !== '0'),
+  /** Час суток (0–23) по местному времени, когда снимается копия. */
+  BACKUP_HOUR: z.coerce.number().int().min(0).max(23).default(4),
+  /** Сколько последних копий хранить. */
+  BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(14),
+  /** Каталог для копий. По умолчанию `<apps/server>/backups`. */
+  BACKUP_DIR: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

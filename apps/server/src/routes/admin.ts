@@ -6,6 +6,7 @@ import { getDb } from '../db/client';
 import { getAuth, requireAdmin, requireSuperAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
+import { listBackups, runBackupCycle } from '../services/backup';
 import { createInvites, listInvites } from '../services/invites';
 import { setRegistrationMode } from '../services/settings';
 import {
@@ -422,4 +423,51 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       return { mode: body.mode };
     },
   );
+
+  /**
+   * Резервные копии. Снять копию можно только из работающего сервера:
+   * PGlite не пускает второй процесс к файлу базы.
+   */
+  app.get('/api/admin/backups', { preHandler: requireSuperAdmin }, async () => {
+    const items = await listBackups();
+    return {
+      dir: (await import('../services/backup')).backupDir(),
+      items: items.map((item) => ({
+        name: item.name,
+        bytes: item.bytes,
+        createdAt: item.createdAt,
+      })),
+    };
+  });
+
+  app.post('/api/admin/backup', { preHandler: requireSuperAdmin }, async (request) => {
+    const user = getAuth(request).user;
+    const db = await getDb();
+
+    const { record, removed } = await runBackupCycle({ db });
+
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'backup.create',
+      targetType: 'backup',
+      targetId: record.name,
+      payload: {
+        bytes: record.bytes,
+        verified: record.verification.ok,
+        problems: record.verification.problems,
+        removed,
+      },
+      ip: request.ip,
+    });
+
+    return {
+      name: record.name,
+      bytes: record.bytes,
+      createdAt: record.createdAt,
+      verified: record.verification.ok,
+      problems: record.verification.problems,
+      stats: record.verification.stats,
+      removed,
+    };
+  });
 }

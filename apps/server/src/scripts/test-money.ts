@@ -207,6 +207,32 @@ await check('закупка и выход возвращают те же фиш�
   assert(invariant.ok, 'инвариант после цикла закупка-выход');
 });
 
+await check('параллельные начисления не теряют и не дублируют проводки', async () => {
+  const player = await makePlayer(db);
+
+  // Двадцать начислений одновременно. В журнале должно быть ровно двадцать
+  // проводок, а balance_after — без повторов: каждый шаг видит прошлый.
+  await Promise.all(
+    Array.from({ length: 20 }, () =>
+      credit(db, { userId: player, amount: 10, reason: 'club_purchase' }),
+    ),
+  );
+
+  const wallet = await getWallet(db, player);
+  assertEqual(wallet.balance, 200, 'баланс после 20 начислений');
+
+  const ledger = await listLedger(db, player, 100);
+  assertEqual(ledger.length, 20, 'проводок в журнале');
+
+  const balancesAfter = ledger.map((row) => row.balanceAfter).sort((left, right) => left - right);
+  const expected = Array.from({ length: 20 }, (_, index) => (index + 1) * 10);
+  assertEqual(
+    balancesAfter.join(','),
+    expected.join(','),
+    'balance_after: повторы означают переплёт транзакций',
+  );
+});
+
 await check('журнал защищён от правки и удаления', async () => {
   const player = await makePlayer(db);
   await credit(db, { userId: player, amount: 100, reason: 'club_purchase' });

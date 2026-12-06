@@ -3,11 +3,18 @@ import { config, isProduction } from './config';
 import { closeDb } from './db/client';
 import { migrate } from './db/migrate';
 import { attachRealtime, type RealtimeHandle } from './realtime';
+import { startBackupScheduler } from './services/backup-scheduler';
+import { clearServerLock, writeServerLock } from './lib/server-lock';
 
 const app = await buildApp();
 let realtime: RealtimeHandle | undefined;
+let stopBackups: (() => void) | undefined;
 
 try {
+  // Отметка «сервер работает» ставится до открытия базы: иначе второй
+  // процесс успеет открыть тот же каталог PGlite и потерять чужие записи.
+  await writeServerLock();
+
   const { applied, skipped } = await migrate();
   if (applied.length > 0) {
     app.log.info({ applied }, 'миграции применены');
@@ -22,8 +29,11 @@ try {
       config.DATABASE_URL ? 'PostgreSQL' : 'PGlite'
     }, websocket /socket.io`,
   );
+
+stopBackups = startBackupScheduler();
 } catch (error) {
   app.log.error({ err: error }, 'не удалось запустить сервер');
+  await clearServerLock().catch(() => undefined);
   await closeDb().catch(() => undefined);
   process.exit(1);
 }
@@ -35,6 +45,8 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   app.log.info({ signal }, 'остановка сервера');
   try {
+    stopBackups?.();
+    await clearServerLock();
     await realtime?.close();
     await app.close();
     await closeDb();

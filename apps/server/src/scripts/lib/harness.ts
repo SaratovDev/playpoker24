@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
-import type { Db } from '../../db/client';
+import type { Db, Driver } from '../../db/client';
 import * as schema from '../../db/schema';
 import { users, wallets } from '../../db/schema';
 
@@ -55,6 +55,8 @@ export function rowsOf<T>(result: unknown): T[] {
 
 export interface TestDb {
   db: Db;
+  client: PGlite;
+  driver: Driver;
   close: () => Promise<void>;
 }
 
@@ -66,17 +68,29 @@ export async function createTestDb(): Promise<TestDb> {
   const files = (await readdir(migrationsDir)).filter((file) => file.endsWith('.sql')).sort();
   assert(files.length > 0, `в ${migrationsDir} нет миграций`);
 
+  // Как и настоящий мигратор, ведём учёт применённых файлов: бэкап сверяет
+  // их число, значит таблица должна существовать.
+  await client.exec(`
+    create table if not exists schema_migrations (
+      name       text primary key,
+      applied_at timestamptz not null default now()
+    )
+  `);
+
   for (const file of files) {
     const text = await readFile(path.join(migrationsDir, file), 'utf8');
     try {
       await client.exec(text);
+      const escaped = file.replace(/'/g, "''");
+      await client.exec(`insert into schema_migrations (name) values ('${escaped}')`);
     } catch (error) {
       throw new Error(`миграция ${file} не применилась: ${(error as Error).message}`);
     }
   }
 
   const db = drizzlePglite(client, { schema }) as unknown as Db;
-  return { db, close: () => client.close() };
+  const driver: Driver = { kind: 'pglite', client, dir: 'memory', db };
+  return { db, client, driver, close: () => client.close() };
 }
 
 let playerSeq = 0;

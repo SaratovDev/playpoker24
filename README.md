@@ -32,6 +32,11 @@ pnpm verify:table         # Этап 3 — стол, руки и рейк (9 п�
 pnpm verify:realtime      # Этап 4 — реалтайм (11 проверок)
 pnpm verify:tableapi      # Этап 5 — контракт клиента стола (12 проверок)
 pnpm -r typecheck
+
+pnpm test                 # автотесты: торговля, деньги, расчёт раздачи, бэкап
+pnpm backup               # резервная копия базы (сервер остановлен)
+pnpm restore              # восстановление из копии — см. docs/BACKUP.md
+pnpm wallet:audit         # сверка балансов с журналом проводок
 ```
 
 Здоровье системы: http://localhost:3001/health
