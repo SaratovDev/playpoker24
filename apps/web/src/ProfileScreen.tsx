@@ -35,19 +35,17 @@ function bannerColor(key: string | undefined): string {
   return BANNERS.find((banner) => banner.key === key)?.color ?? BANNERS[0]!.color;
 }
 
-/** «29 лет, 2 года в клубе» — возраст и стаж с правильными формами слов. */
+/** «29 лет, в клубе 412 дней» — возраст и точное число дней в клубе. */
 function ageLabel(age: number | null | undefined, createdAt: string | undefined): string {
   const parts: string[] = [];
   if (age) parts.push(`${age} ${plural(age, ['год', 'года', 'лет'])}`);
 
   if (createdAt) {
-    const years = (Date.now() - new Date(createdAt).getTime()) / (365.25 * 24 * 60 * 60 * 1000);
-    const full = Math.floor(years);
-    if (full >= 1) {
-      parts.push(`${full} ${plural(full, ['год', 'года', 'лет'])} в клубе`);
-    } else {
-      parts.push('меньше года в клубе');
-    }
+    const days = Math.max(
+      0,
+      Math.floor((Date.now() - new Date(createdAt).getTime()) / (24 * 60 * 60 * 1000)),
+    );
+    parts.push(`в клубе ${days} ${plural(days, ['день', 'дня', 'дней'])}`);
   }
 
   return parts.join(', ');
@@ -161,11 +159,18 @@ export function ProfileScreen({
         </p>
       )}
 
-      {/* О себе — сразу под стенкой и только если заполнено. */}
-      {hasAbout && !editing && (
+      {/* О себе — сразу под стенкой; на своей странице блок виден всегда. */}
+      {!editing && (
         <section className="brutal-block profile-about-block">
-          <h3 className="brutal-block-sub">О себе</h3>
-          <p className="brutal-text">{profile?.about}</p>
+          <div className="brutal-block-head">
+            <h3 className="brutal-block-sub">О себе</h3>
+            <button type="button" className="brutal-link" onClick={() => setEditing(true)}>
+              Редактировать
+            </button>
+          </div>
+          <p className="brutal-text">
+            {hasAbout ? profile?.about : 'Не заполнено. Добавьте пару слов о себе.'}
+          </p>
         </section>
       )}
 
@@ -214,16 +219,17 @@ export function ProfileScreen({
         <button type="button" className="brutal-button" onClick={onOpenHistory}>
           История
         </button>
-        <button type="button" className="brutal-button" onClick={onOpenShop}>
-          Магазин
-        </button>
         {isStaff && (
           <button type="button" className="brutal-button" onClick={onOpenAdmin}>
             Админка
           </button>
         )}
-        <button type="button" className="brutal-button" onClick={() => setEditing(!editing)}>
-          {editing ? 'Отмена' : 'Профиль'}
+        <button
+          type="button"
+          className="brutal-button is-primary"
+          onClick={() => setEditing(!editing)}
+        >
+          {editing ? 'Отмена' : 'Редактировать профиль'}
         </button>
       </div>
 

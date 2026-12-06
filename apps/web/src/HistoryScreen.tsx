@@ -8,7 +8,7 @@ import {
 } from './api';
 import { CardSlot, PlayingCard } from './PlayingCard';
 import { formatChips } from './format';
-import { RANKS, nextRank, rankFor } from './ranks';
+import { RANKS, rankFor } from './ranks';
 
 interface HistoryScreenProps {
   user: PublicUser;
@@ -42,19 +42,17 @@ function netClass(value: number): string {
 }
 
 /**
- * История рук и статистика игрока.
- *
- * Мобильный приоритет: сверху главный показатель — винрейт и звание,
- * ниже три числа, затем лента раздач. Всё, что не нужно каждый день,
- * спрятано в разбор руки.
+ * История рук в брутальном стиле: винрейт, три числа, график и лента.
+ * Винрейт заполняется полосой при загрузке — сразу видно прогресс.
  */
-export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.Element {
+export function HistoryScreen({ onBack }: HistoryScreenProps): React.JSX.Element {
   const [items, setItems] = useState<HandSummary[] | null>(null);
   const [stats, setStats] = useState<HandStats | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<HandDetailData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filled, setFilled] = useState(false);
 
   const load = useCallback(async (next: Filter): Promise<void> => {
     try {
@@ -97,10 +95,15 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
     return Math.round((stats.wins / stats.hands) * 100);
   }, [stats]);
 
-  const rank = rankFor(winRate);
-  const upcoming = nextRank(winRate);
+  // Полоса винрейта заполняется сама, когда данные пришли.
+  useEffect(() => {
+    if (!stats) return;
+    const timer = window.setTimeout(() => setFilled(true), 120);
+    return () => window.clearTimeout(timer);
+  }, [stats]);
 
-  // Лента последних рук для мини-графика: только результат каждой раздачи.
+  const rank = rankFor(winRate);
+
   const chartBars = useMemo(() => {
     const list = (items ?? []).slice(0, 24).reverse();
     const max = Math.max(1, ...list.map((hand) => Math.abs(hand.net)));
@@ -112,97 +115,78 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
   }, [items]);
 
   return (
-    <main className="page ultra-page">
-      <header className="ultra-header">
-        <div className="ultra-brand">
-          <span className="ultra-logo" aria-hidden="true">
-            ♠
-          </span>
-          <span className="ultra-brand-text">
-            POKER <b>CLUB</b>
-          </span>
-        </div>
-        <button type="button" className="link-button" onClick={onBack}>
-          В лобби
+    <main className="page brutal-page">
+      <header className="brutal-header">
+        <button type="button" className="brutal-link" onClick={onBack}>
+          ← Назад
         </button>
+        <h1 className="brutal-title">История рук</h1>
+        <p className="brutal-sub">Винрейт, итог и последние раздачи</p>
       </header>
 
       {error && (
-        <p className="form-note error" role="alert">
+        <p className="brutal-note is-error" role="alert">
           {error}
         </p>
       )}
 
-      {/* Главный показатель: винрейт и звание */}
-      <section className="ultra-card gauge-card">
-        <p className="ultra-card-title">Winrate</p>
-
-        <div
-          className="gauge"
-          style={{
-            background: `conic-gradient(${rank.color} ${winRate}%, #232a3b ${winRate}% 100%)`,
-          }}
-        >
-          <div className="gauge-inner">
-            <span className="gauge-value">{stats ? `${winRate}%` : '—'}</span>
-            <span className="gauge-rank" style={{ color: rank.color }}>
-              {rank.title}
-            </span>
-          </div>
+      <section className="brutal-block">
+        <div className="history-rate-head">
+          <span className="brutal-block-sub">Винрейт</span>
+          <span className="history-rate-value" style={{ color: rank.color }}>
+            {stats ? `${winRate}%` : '—'}
+          </span>
+          <span className="history-rate-rank" style={{ color: rank.color }}>
+            {rank.title}
+          </span>
         </div>
 
-        <p className="gauge-note">
-          {rank.note}
-          {upcoming ? ` · до «${upcoming.title}» ${upcoming.min - winRate}%` : ''}
-        </p>
+        <div className="history-rate-track" aria-hidden="true">
+          <span
+            className="history-rate-fill"
+            style={{
+              width: filled ? `${winRate}%` : '0%',
+              background: rank.color,
+            }}
+          />
+        </div>
 
-        <div className="scale-bars" aria-hidden="true">
+        <div className="history-rate-scale" aria-hidden="true">
           {RANKS.map((entry) => (
             <span
               key={entry.id}
-              className={entry.id === rank.id ? 'scale-bar is-active' : 'scale-bar'}
-              style={
-                entry.id === rank.id
-                  ? { background: entry.color, boxShadow: `0 0 10px ${entry.color}80` }
-                  : undefined
-              }
+              className={entry.id === rank.id ? 'history-scale-dot is-active' : 'history-scale-dot'}
+              style={entry.id === rank.id ? { background: entry.color } : undefined}
             />
           ))}
         </div>
-        <div className="scale-labels">
-          {RANKS.map((entry) => (
-            <span key={entry.id}>{entry.label}</span>
-          ))}
+      </section>
+
+      <section className="history-stats">
+        <div className="history-stat">
+          <span>Раздачи</span>
+          <strong>{stats?.hands ?? '—'}</strong>
+        </div>
+        <div className="history-stat">
+          <span>Итог</span>
+          <strong className={stats ? netClass(stats.net) : ''}>
+            {stats ? `${stats.net > 0 ? '+' : ''}${formatChips(stats.net)}` : '—'}
+          </strong>
+        </div>
+        <div className="history-stat">
+          <span>Банк</span>
+          <strong>{stats ? formatChips(stats.biggestPot) : '—'}</strong>
         </div>
       </section>
 
-      {/* Три числа */}
-      <section className="kpi-grid">
-        <article className="ultra-card kpi">
-          <p className="ultra-card-title">Hands</p>
-          <p className="kpi-value">{stats?.hands ?? '—'}</p>
-        </article>
-        <article className="ultra-card kpi">
-          <p className="ultra-card-title">Net</p>
-          <p className={`kpi-value ${stats ? netClass(stats.net) : ''}`}>
-            {stats ? `${stats.net > 0 ? '+' : ''}${formatChips(stats.net)}` : '—'}
-          </p>
-        </article>
-        <article className="ultra-card kpi">
-          <p className="ultra-card-title">Biggest pot</p>
-          <p className="kpi-value">{stats ? formatChips(stats.biggestPot) : '—'}</p>
-        </article>
-      </section>
-
-      {/* Результат последних раздач */}
       {chartBars.length > 1 && (
-        <section className="ultra-card chart-card">
-          <p className="ultra-card-title">Последние раздачи</p>
-          <div className="mini-chart">
+        <section className="brutal-block">
+          <span className="brutal-block-sub">Последние раздачи</span>
+          <div className="history-chart">
             {chartBars.map((bar) => (
               <span
                 key={bar.id}
-                className={bar.positive ? 'mini-bar is-up' : 'mini-bar is-down'}
+                className={bar.positive ? 'history-bar is-up' : 'history-bar is-down'}
                 style={{ height: `${bar.height}%` }}
               />
             ))}
@@ -210,12 +194,12 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
         </section>
       )}
 
-      <div className="filter-row ultra-filters">
+      <div className="history-filters">
         {(['all', 'win', 'lose'] as const).map((value) => (
           <button
             key={value}
             type="button"
-            className={filter === value ? 'filter-chip is-active' : 'filter-chip'}
+            className={filter === value ? 'history-filter is-active' : 'history-filter'}
             onClick={() => setFilter(value)}
           >
             {value === 'all' ? 'Все' : value === 'win' ? 'Выигранные' : 'Проигранные'}
@@ -223,47 +207,44 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
         ))}
       </div>
 
-      {items === null && <p className="muted small">Загрузка…</p>}
+      {items === null && <p className="brutal-text is-dim">Загрузка…</p>}
 
       {items !== null && items.length === 0 && (
-        <div className="ultra-card empty-state">
-          <p className="muted">Пока нет сыгранных рук.</p>
-          <p className="muted small">Сыграйте раздачу — она появится здесь.</p>
-        </div>
+        <p className="brutal-text is-dim">Пока нет сыгранных рук.</p>
       )}
 
-      <ul className="hand-feed">
-        {items?.map((hand, index) => {
+      <ul className="history-feed">
+        {items?.map((hand) => {
           const board = BOARD_CARDS(hand.board);
           const hole = (hand.holeCards ?? []) as string[];
           return (
-            <li key={hand.id} style={{ animationDelay: `${Math.min(index, 10) * 25}ms` }}>
+            <li key={hand.id}>
               <button
                 type="button"
-                className="ultra-card hand-feed-item"
+                className="history-row"
                 onClick={() => setSelected(hand.id)}
               >
-                <span className="hand-feed-cards">
-                  {hole.length > 0 ? (
-                    hole.map((card) => <PlayingCard key={card} card={card} size="small" />)
-                  ) : (
-                    <span className="muted small">—</span>
+                <span className="history-cards">
+                  {hole.length > 0
+                    ? hole.map((card) => <PlayingCard key={card} card={card} size="small" />)
+                    : null}
+                  {board.length > 0 && (
+                    <span className="history-board">
+                      {board.map((card) => (
+                        <PlayingCard key={card} card={card} size="small" />
+                      ))}
+                    </span>
                   )}
-                  <span className="hand-feed-board">
-                    {board.length > 0
-                      ? board.map((card) => <PlayingCard key={card} card={card} size="small" />)
-                      : 'без флопа'}
-                  </span>
                 </span>
 
-                <span className="hand-feed-meta">
-                  <span className="hand-feed-table">
+                <span className="history-meta">
+                  <span className="history-table">
                     {hand.tableName} · {hand.smallBlind}/{hand.bigBlind}
                   </span>
-                  <span className="hand-feed-time">{formatDate(hand.startedAt)}</span>
+                  <span className="history-time">{formatDate(hand.startedAt)}</span>
                 </span>
 
-                <span className={`hand-result ${hand.net >= 0 ? 'win' : 'loss'}`}>
+                <span className={`history-net ${netClass(hand.net)}`}>
                   {hand.net > 0 ? '+' : ''}
                   {formatChips(hand.net)}
                 </span>
@@ -274,7 +255,7 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
       </ul>
 
       {selected && (
-        <div className="hand-detail-overlay" role="dialog" aria-modal="true">
+        <div className="buyin-overlay" role="dialog" aria-modal="true">
           <div className="hand-detail">
             <button
               type="button"
@@ -285,19 +266,19 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
               ✕
             </button>
 
-            {!detail && <p className="muted small">Загрузка руки…</p>}
+            {!detail && <p className="brutal-text is-dim">Загрузка руки…</p>}
 
             {detail && (
               <>
                 <header className="hand-detail-head">
                   <div>
-                    <p className="eyebrow">Hand #{detail.hand.handNumber}</p>
+                    <p className="brutal-sub">Раздача #{detail.hand.handNumber}</p>
                     <h2 className="hand-detail-title">
                       {detail.hand.tableName} · {detail.hand.smallBlind}/{detail.hand.bigBlind}
                     </h2>
-                    <p className="muted small">{formatDate(detail.hand.startedAt)}</p>
+                    <p className="brutal-text is-dim">{formatDate(detail.hand.startedAt)}</p>
                   </div>
-                  <div className={`hand-detail-net ${netClass(detail.myNet)}`}>
+                  <div className={`history-net ${netClass(detail.myNet)}`}>
                     {detail.myNet > 0 ? '+' : ''}
                     {formatChips(detail.myNet)}
                   </div>
@@ -305,7 +286,7 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
 
                 <div className="hand-detail-board">
                   {BOARD_CARDS(detail.hand.board).length === 0 ? (
-                    <span className="muted small">Флопа не было</span>
+                    <span className="brutal-text is-dim">Флопа не было</span>
                   ) : (
                     BOARD_CARDS(detail.hand.board).map((card) => (
                       <PlayingCard key={card} card={card} />
@@ -318,11 +299,11 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
                 </div>
 
                 <div className="hand-detail-money">
-                  <span>Pot {formatChips(detail.hand.pot)}</span>
-                  <span>Rake {formatChips(detail.hand.rake)}</span>
+                  <span>Банк {formatChips(detail.hand.pot)}</span>
+                  <span>Рейк {formatChips(detail.hand.rake)}</span>
                 </div>
 
-                <h3 className="hand-section-title">Players</h3>
+                <h3 className="hand-section-title">Игроки</h3>
                 <ul className="hand-players">
                   {detail.players.map((player) => (
                     <li
@@ -331,7 +312,7 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
                     >
                       <span className="hand-player-name">
                         {player.nickname}
-                        {player.isSelf ? ' (you)' : ''}
+                        {player.isSelf ? ' (вы)' : ''}
                       </span>
                       <span className="hand-player-cards">
                         {player.holeCards && player.holeCards.length > 0 ? (
@@ -339,10 +320,10 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
                             <PlayingCard key={card} card={card} size="small" />
                           ))
                         ) : (
-                          <span className="muted small">mucked</span>
+                          <span className="brutal-text is-dim">скрыто</span>
                         )}
                       </span>
-                      <span className={`hand-player-net ${netClass(player.net)}`}>
+                      <span className={`history-net ${netClass(player.net)}`}>
                         {player.net > 0 ? '+' : ''}
                         {formatChips(player.net)}
                       </span>
@@ -350,7 +331,7 @@ export function HistoryScreen({ user, onBack }: HistoryScreenProps): React.JSX.E
                   ))}
                 </ul>
 
-                <h3 className="hand-section-title">Actions</h3>
+                <h3 className="hand-section-title">Действия</h3>
                 <ol className="hand-actions">
                   {detail.actions.map((action) => {
                     const player = detail.players.find((entry) => entry.userId === action.actor);

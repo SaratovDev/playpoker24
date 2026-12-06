@@ -15,8 +15,8 @@ interface PlayingCardProps {
 }
 
 /**
- * Карта в стиле живого рума: достоинство в углу, крупная масть по центру
- * и перевёрнутый угол внизу — так она читается и в борде, и в руке.
+ * Карта крупным планом: номинал сверху, масть под ним.
+ * Никаких мелких угловых индексов — на телефоне читается с одного взгляда.
  */
 export function PlayingCard({
   card,
@@ -42,14 +42,9 @@ export function PlayingCard({
         .join(' ')}
       aria-label={label}
     >
-      <span className="pcard-corner">
+      <span className="pcard-body">
         <span className="pcard-rank">{rank === 'T' ? '10' : rank}</span>
-        <span className="pcard-mini">{symbol}</span>
-      </span>
-      <span className="pcard-center">{symbol}</span>
-      <span className="pcard-corner is-bottom">
-        <span className="pcard-rank">{rank === 'T' ? '10' : rank}</span>
-        <span className="pcard-mini">{symbol}</span>
+        <span className="pcard-suit">{symbol}</span>
       </span>
     </div>
   );

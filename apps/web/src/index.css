@@ -5620,3 +5620,383 @@ body {
   align-items: center;
   gap: 0;
 }
+
+/* ==================== �����: ������� ������, ����� ����� ==================== */
+
+.pcard-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--card-w) * 0.02);
+  line-height: 1;
+}
+
+.pcard-rank {
+  font-size: calc(var(--card-w) * 0.44);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.pcard-suit {
+  font-size: calc(var(--card-w) * 0.42);
+  line-height: 0.9;
+}
+
+/* ������� ������� � ����������� ������ ������ �� ������������ */
+.pcard-corner,
+.pcard-center {
+  display: none;
+}
+
+/* Явно перебиваем старую фиксированную ширину малой карты */
+.pcard.is-small {
+  --card-w: 40px;
+  width: var(--card-w);
+}
+
+.pcard.is-small .pcard-rank {
+  font-size: calc(var(--card-w) * 0.42);
+}
+
+.pcard.is-small .pcard-suit {
+  font-size: calc(var(--card-w) * 0.4);
+}
+
+.pcard.is-big .pcard-rank {
+  font-size: calc(var(--card-w) * 0.42);
+}
+
+.pcard.is-big .pcard-suit {
+  font-size: calc(var(--card-w) * 0.4);
+}
+
+/* ==================== ������� ��� (���������) ==================== */
+
+.history-rate-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.history-rate-value {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  margin-left: auto;
+}
+
+.history-rate-rank {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.history-rate-track {
+  height: 10px;
+  border: 2px solid var(--brutal-line);
+  background: #000;
+}
+
+.history-rate-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  transition: width 900ms cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+
+.history-rate-scale {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.history-scale-dot {
+  height: 4px;
+  flex: 1;
+  background: var(--brutal-line);
+}
+
+.history-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 2px solid var(--brutal-line);
+  margin-bottom: 14px;
+}
+
+.history-stat {
+  padding: 12px;
+  border-right: 2px solid var(--brutal-line);
+}
+
+.history-stat:last-child {
+  border-right: none;
+}
+
+.history-stat span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--brutal-dim);
+}
+
+.history-stat strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.history-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 70px;
+  margin-top: 10px;
+}
+
+.history-bar {
+  flex: 1;
+  min-height: 4px;
+}
+
+.history-bar.is-up {
+  background: #22c55e;
+}
+
+.history-bar.is-down {
+  background: #ef4444;
+}
+
+.history-filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.history-filter {
+  flex: 1;
+  padding: 10px;
+  border: 2px solid var(--brutal-line);
+  background: #000;
+  color: var(--brutal-dim);
+  font-family: var(--brutal-font);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.history-filter.is-active {
+  border-color: #fff;
+  color: #fff;
+}
+
+.history-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 2px solid var(--brutal-line);
+  background: rgba(26, 26, 26, 0.35);
+  cursor: pointer;
+  text-align: left;
+}
+
+.history-row:hover {
+  border-color: #333;
+}
+
+.history-cards {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.history-board {
+  display: flex;
+  gap: 4px;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--brutal-line);
+}
+
+.history-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.history-table {
+  font-size: 12px;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-time {
+  font-size: 10px;
+  color: var(--brutal-dim);
+}
+
+/* ���� � ����� � ������ ������� �����, ��� ������ */
+.history-net {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.history-net.is-win {
+  color: #22c55e;
+}
+
+.history-net.is-loss {
+  color: #ef4444;
+}
+
+.history-net.is-even {
+  color: #9ca3af;
+}
+
+/* ������ ���� � ����� ������� */
+.hand-detail {
+  width: min(560px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 18px;
+  border: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+  position: relative;
+}
+
+.hand-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.hand-detail-title {
+  margin: 2px 0;
+  font-size: 16px;
+  text-transform: uppercase;
+}
+
+.hand-detail-board {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.hand-detail-money {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: #ddd;
+}
+
+.hand-section-title {
+  margin: 14px 0 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--brutal-dim);
+}
+
+.hand-players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hand-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--brutal-line);
+}
+
+.hand-player.is-self {
+  border-color: var(--brutal-red);
+}
+
+.hand-player-name {
+  font-size: 12px;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hand-player-cards {
+  display: flex;
+  gap: 3px;
+}
+
+.hand-actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hand-action {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--brutal-line);
+}
+
+.hand-action-type {
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.hand-action-amount {
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.hand-detail-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--brutal-line);
+  background: #000;
+  color: #fff;
+  cursor: pointer;
+  font-family: var(--brutal-font);
+}
