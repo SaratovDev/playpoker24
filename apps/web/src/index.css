@@ -7012,3 +7012,113 @@ body {
 .profile-metrics {
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
 }
+
+/* ==================== �������: ������ � ���� ==================== */
+
+.profile-ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-ring-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.profile-ring-rank {
+  font-family: var(--brutal-font);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.profile-ring-note {
+  font-size: 11px;
+  color: var(--brutal-dim);
+}
+
+.profile-ring-wins {
+  font-size: 11px;
+  color: #bbb;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ��� ��� ������: ������������� �������, ���� �����������. */
+.nick-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(255, 255, 255, 0.35);
+  text-underline-offset: 3px;
+}
+
+.nick-link:hover {
+  color: var(--brutal-red);
+}
+
+/* ��� � ������ ������� � �� ������, ������ �����. */
+.profile-wall-name.is-static {
+  cursor: default;
+}
+
+/* ������ ��� � �������. */
+.profile-hand-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-hand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--brutal-line);
+  font-size: 12px;
+}
+
+.profile-hand-row:first-child {
+  border-top: none;
+}
+
+.profile-hand-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-hand-table {
+  font-weight: 700;
+}
+
+.profile-hand-meta {
+  font-size: 11px;
+  color: var(--brutal-dim);
+}
+
+.profile-hand-net {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-hand-net.is-up {
+  color: #41ba41;
+}
+
+.profile-hand-net.is-down {
+  color: var(--brutal-red);
+}

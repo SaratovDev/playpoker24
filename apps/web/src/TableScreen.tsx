@@ -122,6 +122,8 @@ interface TableScreenProps {
   user: PublicUser;
   tableId: string;
   onLeave: () => void;
+  /** Ник за столом открывает публичный профиль игрока. */
+  onOpenPublic: (nickname: string) => void;
   onOpenTournament?: (tournamentId: string) => void;
 }
 
@@ -135,6 +137,7 @@ export function TableScreen({
   user,
   tableId,
   onLeave,
+  onOpenPublic,
   onOpenTournament,
 }: TableScreenProps): React.JSX.Element {
   const [state, setState] = useState<TableStatePayload | null>(null);
@@ -863,6 +866,7 @@ const pot = view?.potTotal ?? 0;
                     }
                     inHand={view.inHand}
                     dealDelay={index * TIMING.dealCard}
+                    onOpenNickname={onOpenPublic}
                   />
                 );
               });
@@ -1196,6 +1200,8 @@ interface SeatBoxProps {
   inHand: boolean;
   /** Задержка появления карт: раздача идёт волной по кругу стола. */
   dealDelay: number;
+  /** Клик по нику: переход в публичный профиль. */
+  onOpenNickname: (nickname: string) => void;
 }
 
 function SeatBox({
@@ -1212,6 +1218,7 @@ function SeatBox({
   rankLabel,
   inHand,
   dealDelay,
+  onOpenNickname,
 }: SeatBoxProps): React.JSX.Element {
   const isWinner = winAmount > 0;
 
@@ -1261,7 +1268,13 @@ function SeatBox({
         {(isSmallBlind || isBigBlind) && (
           <span className="seat-pos">{isSmallBlind ? 'SB' : 'BB'}</span>
         )}
-        <div className="player-name">{seat.nickname}</div>
+        <button
+          type="button"
+          className="player-name nick-link"
+          onClick={() => seat.nickname && onOpenNickname(seat.nickname)}
+        >
+          {seat.nickname}
+        </button>
         <div className="player-chips">{formatChips(seat.stack)}</div>
       </div>
 

@@ -13,6 +13,8 @@ import { RANKS, rankFor } from './ranks';
 interface HistoryScreenProps {
   user: PublicUser;
   onBack: () => void;
+  /** Ники в истории ведут в публичный профиль. */
+  onOpenPublic: (nickname: string) => void;
 }
 
 type Filter = 'all' | 'win' | 'lose';
@@ -48,7 +50,7 @@ function netClass(value: number): string {
  * История рук в брутальном стиле: винрейт, три числа, график и лента.
  * Винрейт заполняется полосой при загрузке — сразу видно прогресс.
  */
-export function HistoryScreen({ onBack }: HistoryScreenProps): React.JSX.Element {
+export function HistoryScreen({ onBack, onOpenPublic }: HistoryScreenProps): React.JSX.Element {
   const [items, setItems] = useState<HandSummary[] | null>(null);
   const [stats, setStats] = useState<HandStats | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -323,7 +325,13 @@ export function HistoryScreen({ onBack }: HistoryScreenProps): React.JSX.Element
                       className={player.isSelf ? 'hand-player is-self' : 'hand-player'}
                     >
                       <span className="hand-player-name">
-                        {player.nickname}
+                        <button
+                          type="button"
+                          className="nick-link"
+                          onClick={() => onOpenPublic(player.nickname)}
+                        >
+                          {player.nickname}
+                        </button>
                         {player.isSelf ? ' (вы)' : ''}
                       </span>
                       <span className="hand-player-cards">

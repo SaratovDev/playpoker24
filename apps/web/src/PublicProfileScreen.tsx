@@ -6,19 +6,19 @@ import {
   type PublicProfile,
 } from './api';
 import { formatChips } from './format';
+import {
+  ProfileStats,
+  ROLE_LABEL,
+  WinrateRing,
+  ageLabel,
+  bannerColor,
+} from './profile-shared';
 
 interface PublicProfileScreenProps {
   nickname: string;
   onBack: () => void;
   onEditSelf: () => void;
 }
-
-const ROLE_LABEL: Record<string, string> = {
-  player: 'Игрок',
-  admin: 'Админ',
-  dealer: 'Дилер клуба',
-  super_admin: 'Супер-админ',
-};
 
 const REASON_LABEL: Record<string, string> = {
   club_purchase: 'покупка фишек',
@@ -28,11 +28,15 @@ const REASON_LABEL: Record<string, string> = {
   tournament_prize: 'приз турнира',
   rake: 'рейк',
   admin_adjustment: 'корректировка',
+  rating_prize: 'приз недели',
 };
 
 /**
- * Публичный профиль `/@ник`: баланс, краткая информация, последние руки.
- * История экономики видна только админам — сервер тоже это проверяет.
+ * Публичный профиль `/@ник`.
+ *
+ * Тот же вид, что у себя в профиле: стенка, числа, кольцо винрейта и руки.
+ * Отличие одно — вместо редактирования истории экономики видит только админ,
+ * и сервер это проверяет отдельно.
  */
 export function PublicProfileScreen({
   nickname,
@@ -58,9 +62,8 @@ export function PublicProfileScreen({
           .catch(() => ({ entries: [] as EconomyEntry[] }));
         setLedger(ledgerResponse.entries);
       }
-      setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Профиль недоступен');
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить профиль');
     }
   }, [nickname]);
 
@@ -68,153 +71,138 @@ export function PublicProfileScreen({
     void load();
   }, [load]);
 
+  const wall = bannerColor(profile?.bannerColor);
+  const role = profile?.role ?? 'player';
+
   return (
-    <main className="page tab-page">
-      <header className="tab-header">
-        <button type="button" className="link-button tab-back" onClick={onBack}>
+    <main className="page brutal-page">
+      <header className="brutal-header">
+        <button type="button" className="brutal-link" onClick={onBack}>
           ← Назад
         </button>
-        <h1 className="tab-title">{profile?.nickname ?? nickname}</h1>
-        <p className="tab-sub">
-          {profile ? ROLE_LABEL[profile.role] ?? profile.role : 'Загрузка…'}
-        </p>
+        <h1 className="brutal-title">Профиль</h1>
+        <p className="brutal-sub">Статистика, винрейт и последние раздачи</p>
       </header>
 
       {error && (
-        <p className="form-note error" role="alert">
+        <p className="brutal-note is-error" role="alert">
           {error}
         </p>
       )}
 
       {profile && (
         <>
-          <section className="flat-card profile-head">
-            <div className="profile-avatar" aria-hidden="true">
+          <section className="profile-wall" style={{ background: wall }}>
+            <div className="profile-wall-avatar" aria-hidden="true">
               {profile.nickname.slice(0, 1).toUpperCase()}
             </div>
-            <div className="profile-head-text">
-              <p className="profile-nickname-static">{profile.nickname}</p>
-              <p className="profile-meta">
-                {profile.age ? `${profile.age} лет · ` : ''}
-                в клубе с {new Date(profile.createdAt).toLocaleDateString('ru-RU')}
-              </p>
+            <div className="profile-wall-text">
+              <span className="profile-wall-name is-static">{profile.nickname}</span>
+              <span className="profile-wall-role">
+                {role === 'dealer' && (
+                  <span className="dealer-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="14" height="14">
+                      <path
+                        d="M12 2c2.5 3.2 5 6.2 5 9.4A5 5 0 0 1 7 11.4C7 8.2 9.5 5.2 12 2Z"
+                        fill="currentColor"
+                      />
+                      <path d="M11 13h2l1.2 8h-4.4L11 13Z" fill="currentColor" />
+                    </svg>
+                  </span>
+                )}
+                {ROLE_LABEL[role] ?? role}
+              </span>
+              <span className="profile-wall-meta">
+                {ageLabel(profile.age, profile.createdAt)}
+              </span>
             </div>
             {profile.isSelf && (
-              <button type="button" className="link-button" onClick={onEditSelf}>
+              <button type="button" className="brutal-link edit-link" onClick={onEditSelf}>
                 Редактировать
               </button>
             )}
           </section>
 
-          <section className="profile-metrics">
-            <div className="flat-card metric">
-              <span className="metric-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
-                  <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
-                </svg>
-              </span>
-              <p className="metric-label">Баланс</p>
-              <p className="metric-value">{formatChips(profile.balance)}</p>
+          <ProfileStats
+            balance={profile.balance}
+            tickets={profile.tickets ?? 0}
+            hands={profile.stats.hands}
+            net={profile.stats.net}
+          />
+
+          <section className="brutal-block">
+            <div className="brutal-block-head">
+              <h3 className="brutal-block-sub">Винрейт</h3>
+              <span className="brutal-hint">{profile.stats.wins} побед</span>
             </div>
-            <div className="flat-card metric">
-              <span className="metric-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <rect x="3" y="6" width="10" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" transform="rotate(-8 8 13)" />
-                  <rect x="11" y="4" width="10" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" transform="rotate(8 16 11)" />
-                </svg>
-              </span>
-              <p className="metric-label">Раздач</p>
-              <p className="metric-value">{profile.stats.hands}</p>
-            </div>
-            <div className="flat-card metric">
-              <span className="metric-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <path
-                    d="M4 17l5-6 4 3 6-8"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="square"
-                  />
-                  <path d="M15 4h4v4" fill="none" stroke="currentColor" strokeWidth="2" />
-                </svg>
-              </span>
-              <p className="metric-label">{profile.stats.net >= 0 ? 'Профит' : 'Минус'}</p>
-              <p className={profile.stats.net >= 0 ? 'metric-value is-up' : 'metric-value is-down'}>
-                {profile.stats.net > 0 ? '+' : ''}
-                {formatChips(profile.stats.net)}
-              </p>
-            </div>
-            <div className="flat-card metric">
-              <span className="metric-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22">
-                  <path
-                    d="M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9Z"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path d="M8 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
-                  <path d="M12 12.5v4M10 14.5h4" stroke="currentColor" strokeWidth="1.6" />
-                </svg>
-              </span>
-              <p className="metric-label">Билеты</p>
-              <p className="metric-value">{profile.tickets ?? 0}</p>
-            </div>
+            <WinrateRing hands={profile.stats.hands} wins={profile.stats.wins} />
           </section>
 
           {profile.about && (
-            <section className="flat-card">
-              <h3 className="flat-card-title">О себе</h3>
-              <p className="flat-text">{profile.about}</p>
+            <section className="brutal-block">
+              <h3 className="brutal-block-sub">О себе</h3>
+              <p className="brutal-text">{profile.about}</p>
             </section>
           )}
 
-          <section className="flat-card">
-            <h3 className="flat-card-title">Последние руки</h3>
-            {hands.length === 0 && <p className="flat-text muted">Пока нет сыгранных рук.</p>}
-            <ul className="public-hands">
-              {hands.map((hand) => (
-                <li key={hand.id} className="public-hand">
-                  <span className="public-hand-main">
-                    <span className="public-hand-table">{hand.tableName}</span>
-                    <span className="public-hand-meta">
-                      раздача №{hand.handNumber} · банк {formatChips(hand.pot)}
-                    </span>
-                  </span>
-                  <span className={hand.net >= 0 ? 'public-hand-net is-up' : 'public-hand-net is-down'}>
-                    {hand.net > 0 ? '+' : ''}
-                    {formatChips(hand.net)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {profile.canSeeEconomy && (
-            <section className="flat-card">
-              <h3 className="flat-card-title">Движение средств · только для админов</h3>
-              {ledger.length === 0 && <p className="flat-text muted">Операций нет.</p>}
-              <ul className="public-hands">
-                {ledger.map((entry) => (
-                  <li key={entry.id} className="public-hand">
-                    <span className="public-hand-main">
-                      <span className="public-hand-table">
-                        {REASON_LABEL[entry.reason] ?? entry.reason}
-                      </span>
-                      <span className="public-hand-meta">
-                        {new Date(entry.createdAt).toLocaleString('ru-RU')}
-                        {entry.note ? ` · ${entry.note}` : ''}
+          <section className="brutal-block">
+            <h3 className="brutal-block-sub">Последние раздачи</h3>
+            {hands.length === 0 ? (
+              <p className="brutal-text is-dim">Пока нет сыгранных рук.</p>
+            ) : (
+              <ul className="profile-hand-list">
+                {hands.map((hand) => (
+                  <li key={hand.id} className="profile-hand-row">
+                    <span className="profile-hand-main">
+                      <span className="profile-hand-table">{hand.tableName}</span>
+                      <span className="profile-hand-meta">
+                        №{hand.handNumber} · банк {formatChips(hand.pot)}
                       </span>
                     </span>
-                    <span className={entry.amount >= 0 ? 'public-hand-net is-up' : 'public-hand-net is-down'}>
-                      {entry.amount > 0 ? '+' : ''}
-                      {formatChips(entry.amount)}
+                    <span
+                      className={
+                        hand.net >= 0 ? 'profile-hand-net is-up' : 'profile-hand-net is-down'
+                      }
+                    >
+                      {hand.net > 0 ? '+' : ''}
+                      {formatChips(hand.net)}
                     </span>
                   </li>
                 ))}
               </ul>
+            )}
+          </section>
+
+          {profile.canSeeEconomy && (
+            <section className="brutal-block">
+              <h3 className="brutal-block-sub">Движение средств · только для админов</h3>
+              {ledger.length === 0 ? (
+                <p className="brutal-text is-dim">Операций нет.</p>
+              ) : (
+                <ul className="profile-hand-list">
+                  {ledger.map((entry) => (
+                    <li key={entry.id} className="profile-hand-row">
+                      <span className="profile-hand-main">
+                        <span className="profile-hand-table">
+                          {REASON_LABEL[entry.reason] ?? entry.reason}
+                        </span>
+                        <span className="profile-hand-meta">
+                          {new Date(entry.createdAt).toLocaleString('ru-RU')}
+                          {entry.note ? ` · ${entry.note}` : ''}
+                        </span>
+                      </span>
+                      <span
+                        className={
+                          entry.amount >= 0 ? 'profile-hand-net is-up' : 'profile-hand-net is-down'
+                        }
+                      >
+                        {entry.amount > 0 ? '+' : ''}
+                        {formatChips(entry.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
         </>

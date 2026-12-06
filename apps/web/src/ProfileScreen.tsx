@@ -5,7 +5,15 @@ import {
   type PublicUser,
   type TicketSummary,
 } from './api';
-import { formatChips, plural } from './format';
+import { formatChips } from './format';
+import {
+  BANNERS,
+  ProfileStats,
+  ROLE_LABEL,
+  WinrateRing,
+  ageLabel,
+  bannerColor,
+} from './profile-shared';
 
 interface ProfileScreenProps {
   user: PublicUser;
@@ -14,42 +22,6 @@ interface ProfileScreenProps {
   onOpenShop: () => void;
   onOpenPublic: (nickname: string) => void;
   onLogout: () => void;
-}
-
-const ROLE_LABEL: Record<string, string> = {
-  player: 'Игрок',
-  admin: 'Админ',
-  dealer: 'Дилер клуба',
-  super_admin: 'Супер-админ',
-};
-
-/** Пять стенок профиля. Уникальные появятся в магазине. */
-export const BANNERS: ReadonlyArray<{ key: string; label: string; color: string }> = [
-  { key: 'burgundy', label: 'Бордо', color: '#800000' },
-  { key: 'crimson', label: 'Алый', color: '#c01010' },
-  { key: 'emerald', label: 'Изумруд', color: '#0b6b3a' },
-  { key: 'royal', label: 'Индиго', color: '#16307a' },
-  { key: 'violet', label: 'Фиалка', color: '#4b0082' },
-];
-
-function bannerColor(key: string | undefined): string {
-  return BANNERS.find((banner) => banner.key === key)?.color ?? BANNERS[0]!.color;
-}
-
-/** «29 лет, в клубе 412 дней» — возраст и точное число дней в клубе. */
-function ageLabel(age: number | null | undefined, createdAt: string | undefined): string {
-  const parts: string[] = [];
-  if (age) parts.push(`${age} ${plural(age, ['год', 'года', 'лет'])}`);
-
-  if (createdAt) {
-    const days = Math.max(
-      0,
-      Math.floor((Date.now() - new Date(createdAt).getTime()) / (24 * 60 * 60 * 1000)),
-    );
-    parts.push(`в клубе ${days} ${plural(days, ['день', 'дня', 'дней'])}`);
-  }
-
-  return parts.join(', ');
 }
 
 export function ProfileScreen({
@@ -194,46 +166,25 @@ export function ProfileScreen({
         </section>
       )}
 
-      <div className="profile-stats">
-        <div className="profile-stat">
-          <span>
-            <svg className="stat-icon" viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
-              <path d="M12 7v10M9.5 9.5h4a1.6 1.6 0 0 1 0 3.2h-3a1.6 1.6 0 0 0 0 3.2h3.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-            </svg>
-            Фишки
-          </span>
-          <strong>{formatChips(profile?.balance ?? 0)}</strong>
+      <section className="brutal-block">
+        <div className="brutal-block-head">
+          <h3 className="brutal-block-sub">Винрейт</h3>
+          <button type="button" className="brutal-link" onClick={onOpenHistory}>
+            История →
+          </button>
         </div>
-        <div className="profile-stat">
-          <span>
-            <svg className="stat-icon" viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
-              <path d="M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V7Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M11 7v10" stroke="currentColor" strokeWidth="1.6" strokeDasharray="2 2" />
-            </svg>
-            Билеты
-          </span>
-          <strong>{tickets?.balance ?? 0}</strong>
-        </div>
-        <div className="profile-stat">
-          <span>Сыграно раздач</span>
-          <strong>{profile?.stats.hands ?? 0}</strong>
-        </div>
-        <div
-          className={
-            profit > 0
-              ? 'profile-stat is-up'
-              : profit < 0
-                ? 'profile-stat is-down'
-                : 'profile-stat'
-          }
-        >
-          <span>Профит</span>
-          <strong>
-            {profile ? `${profit > 0 ? '+' : ''}${formatChips(profit)}` : '—'}
-          </strong>
-        </div>
-      </div>
+        <WinrateRing
+          hands={profile?.stats.hands ?? 0}
+          wins={profile?.stats.wins ?? 0}
+        />
+      </section>
+
+      <ProfileStats
+        balance={profile?.balance ?? 0}
+        tickets={tickets?.balance ?? 0}
+        hands={profile?.stats.hands ?? 0}
+        net={profile?.stats.net ?? 0}
+      />
 
       <div className="profile-actions">
         <button type="button" className="brutal-button" onClick={onOpenHistory}>
@@ -272,6 +223,24 @@ export function ProfileScreen({
                 onChange={(event) => setAbout(event.target.value)}
               />
             </label>
+            <div className="brutal-field">
+              <span>Стенка профиля</span>
+              <div className="banner-picker">
+                {BANNERS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={banner === item.key ? 'banner-swatch is-active' : 'banner-swatch'}
+                    style={{ background: item.color }}
+                    aria-label={item.label}
+                    title={item.label}
+                    onClick={() => void pickBanner(item.key)}
+                  />
+                ))}
+              </div>
+              <span className="brutal-hint">уникальные стенки — в магазине</span>
+            </div>
+
             <div className="profile-edit-actions">
               <button
                 type="button"
@@ -289,25 +258,7 @@ export function ProfileScreen({
         </section>
       )}
 
-      <section className="brutal-block">
-        <div className="brutal-block-head">
-          <h3 className="brutal-block-sub">Стенка профиля</h3>
-          <span className="brutal-hint">уникальные — в магазине</span>
-        </div>
-        <div className="banner-picker">
-          {BANNERS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={banner === item.key ? 'banner-swatch is-active' : 'banner-swatch'}
-              style={{ background: item.color }}
-              aria-label={item.label}
-              title={item.label}
-              onClick={() => void pickBanner(item.key)}
-            />
-          ))}
-        </div>
-      </section>
+      
 
       <button type="button" className="brutal-button profile-logout" onClick={onLogout}>
         Выйти из профиля

@@ -237,11 +237,16 @@ export function App(): React.JSX.Element {
           tableId={route.tableId}
           onOpenTournament={(tournamentId) => nav({ kind: 'tournament', tournamentId })}
           onLeave={() => nav({ kind: 'tab', tab: 'cash' })}
+          onOpenPublic={(nickname) => nav({ kind: 'public', nickname })}
         />
       )}
 
       {route.kind === 'history' && (
-        <HistoryScreen user={user} onBack={() => nav({ kind: 'tab', tab: 'profile' })} />
+        <HistoryScreen
+          user={user}
+          onBack={() => nav({ kind: 'tab', tab: 'profile' })}
+          onOpenPublic={(nickname) => nav({ kind: 'public', nickname })}
+        />
       )}
 
       {route.kind === 'admin' && (
