@@ -7122,3 +7122,162 @@ body {
 .profile-hand-net.is-down {
   color: var(--brutal-red);
 }
+
+/* ==================== �������: ������� � 3D ==================== */
+
+.shop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.shop-wallet {
+  display: flex;
+  gap: 18px;
+}
+
+.shop-wallet-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.shop-wallet-label {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.shop-wallet-item strong {
+  font-family: var(--brutal-font);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+  overflow: hidden;
+}
+
+/* ����� �������� ���� ��������: ��� ������� ���������� �������. */
+.shop-card-scene {
+  position: relative;
+  height: 240px;
+  background: #080506;
+}
+
+.chip-scene {
+  width: 100%;
+  height: 100%;
+}
+
+.chip-scene[data-failed='true'] {
+  background: radial-gradient(ellipse at 50% 45%, #3b0816 0%, #080506 70%);
+}
+
+.shop-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-top: 2px solid var(--brutal-line);
+}
+
+.shop-card-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+  letter-spacing: -0.2px;
+  text-transform: uppercase;
+}
+
+.shop-card-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #aaa;
+}
+
+.shop-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.shop-card-price {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--brutal-font);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-card-currency {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.shop-card-buy {
+  padding: 10px 14px;
+  font-size: 11px;
+}
+
+.shop-card-reason,
+.shop-card-limit {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--brutal-dim);
+}
+
+.shop-card-reason {
+  color: var(--brutal-red);
+}
+
+.shop-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--brutal-dim);
+}
+
+@media (max-width: 520px) {
+  .shop-card-scene {
+    height: 200px;
+  }
+}
+
+/* ��������� ����� �� ������ �������. */
+.profile-trophy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 3px 7px;
+  border: 1px solid rgba(233, 211, 160, 0.5);
+  color: #e9d3a0;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}

@@ -97,6 +97,36 @@ export interface HandDetailData {
   actions: HandActionView[];
 }
 
+export interface ShopScene {
+  face: [string, string];
+  back: string;
+  rim: string;
+  engraving: string;
+  accent: string;
+  velvet: string;
+}
+
+export interface ShopItem {
+  id: string;
+  title: string;
+  description: string;
+  price: number;
+  kind: string;
+  currency: 'tickets' | 'chips';
+  scene: ShopScene | null;
+  amount: number | null;
+  limitPerWeek: number | null;
+  bought: number;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface ShopView {
+  balance: number;
+  chips: number;
+  items: ShopItem[];
+}
+
 export interface RatingRow {
   userId: string;
   nickname: string;
@@ -179,6 +209,12 @@ export interface PublicProfile {
   balance: number;
   /** Билеты активности: по ним видно, сколько игрок играл. */
   tickets: number;
+  /** Купленные стенки профиля. */
+  bannerUnlocks: string[];
+  /** Купленная 3D-фишка профиля. */
+  trophy: string | null;
+  /** Сколько смен ника куплено и ещё не потрачено. */
+  nicknameCredits: number;
   stats: { hands: number; net: number; wins: number };
   isSelf: boolean;
   canSeeEconomy: boolean;
@@ -668,6 +704,13 @@ export const api = {
   /** Только фонд текущей недели: опрашивается раз в секунду. */
   getRatingPrize: () =>
     request<{ week: number; rake: number; pool: number }>('/api/rating/prize'),
+
+
+  changeNickname: (nickname: string) =>
+    request<{ ok: boolean; nickname: string }>('/api/profile/nickname', {
+      method: 'PATCH',
+      body: JSON.stringify({ nickname }),
+    }),
 
   getBackups: () => request<{ dir: string; items: BackupItem[] }>('/api/admin/backups'),
 

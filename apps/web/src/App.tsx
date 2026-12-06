@@ -7,7 +7,9 @@ import { HistoryScreen } from './HistoryScreen';
 import { LobbyScreen } from './LobbyScreen';
 import { ProfileScreen } from './ProfileScreen';
 import { PublicProfileScreen } from './PublicProfileScreen';
-import { ShopScreen } from './ShopScreen';
+import { lazy, Suspense } from 'react';
+
+const ShopScreen = lazy(() => import('./ShopScreen').then((module) => ({ default: module.ShopScreen })));
 import { RatingScreen } from './RatingScreen';
 import { TournamentsScreen } from './TournamentsScreen';
 import { TournamentScreen } from './TournamentScreen';
@@ -191,7 +193,11 @@ export function App(): React.JSX.Element {
       {route.kind === 'tab' && route.tab === 'tournaments' && <TournamentsScreen />}
       {route.kind === 'tab' && route.tab === 'rating' && <RatingScreen user={user} onOpenPublic={(nickname) => nav({ kind: 'public', nickname })} />}
 
-      {route.kind === 'tab' && route.tab === 'shop' && <ShopScreen />}
+      {route.kind === 'tab' && route.tab === 'shop' && (
+        <Suspense fallback={<main className="page brutal-page"><p className="brutal-text">Загружаю витрину…</p></main>}>
+          <ShopScreen user={user} />
+        </Suspense>
+      )}
 
       {route.kind === 'tab' && route.tab === 'cash' && (
         <LobbyScreen

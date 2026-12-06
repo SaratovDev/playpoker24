@@ -6,6 +6,7 @@ import { handPlayers, hands, ledgerEntries, pokerTables, users } from '../db/sch
 import { authenticate, getAuth } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { getWallet } from '../services/wallet';
+import { badRequest, conflict } from '../lib/errors';
 
 const NicknameParams = z.object({ nickname: z.string().trim().min(1).max(32) });
 
@@ -13,13 +14,19 @@ const HandsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
-const BANNERS = ['burgundy', 'crimson', 'emerald', 'royal', 'violet'] as const;
+/** Стенки, доступные всем без покупки. */
+const FREE_BANNERS = ['burgundy', 'crimson', 'emerald', 'royal', 'violet'] as const;
+
+/** Все стенки, включая платные: сервер принимает только их. */
+const BANNERS = [...FREE_BANNERS, 'gold', 'neon', 'emerald_3d'] as const;
 
 const ProfileUpdate = z.object({
   age: z.number().int().min(16).max(120).nullable().optional(),
   about: z.string().trim().max(400).nullable().optional(),
   bannerColor: z.enum(BANNERS).optional(),
 });
+
+const NicknameUpdate = z.object({ nickname: z.string().trim().min(2).max(24) });
 
 type Staff = boolean;
 
@@ -38,6 +45,9 @@ async function findUserByNickname(db: Awaited<ReturnType<typeof getDb>>, nicknam
       age: users.age,
       about: users.about,
       bannerColor: users.bannerColor,
+      bannerUnlocks: users.bannerUnlocks,
+      trophy: users.trophy,
+      nicknameChangeCredits: users.nicknameChangeCredits,
       createdAt: users.createdAt,
     })
     .from(users)
@@ -97,6 +107,12 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
         createdAt: target.createdAt,
         balance: wallet.balance,
         tickets,
+        /** Купленные стенки: список ключей. */
+        bannerUnlocks: (target.bannerUnlocks as string[] | null) ?? [],
+        /** Купленная 3D-фишка профиля. */
+        trophy: target.trophy ?? null,
+        /** Право на смену ника: покупается в магазине. */
+        nicknameCredits: target.nicknameChangeCredits ?? 0,
         stats: {
           hands: totals?.count ?? 0,
           net: totals?.net ?? 0,
@@ -207,10 +223,66 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
     } = { updatedAt: new Date() };
     if (body.age !== undefined) patch.age = body.age;
     if (body.about !== undefined) patch.about = body.about;
-    if (body.bannerColor !== undefined) patch.bannerColor = body.bannerColor;
+    if (body.bannerColor !== undefined) {
+      // Бесплатные стенки доступны всем, остальные — только после покупки.
+      const [row] = await db
+        .select({ unlocks: users.bannerUnlocks })
+        .from(users)
+        .where(eq(users.id, user.id));
+
+      const unlocked = (row?.unlocks as string[] | null) ?? [];
+      const allowed = new Set([...FREE_BANNERS, ...unlocked]);
+      if (!allowed.has(body.bannerColor)) {
+        throw badRequest('banner_locked', 'Эта стенка не куплена');
+      }
+      patch.bannerColor = body.bannerColor;
+    }
 
     await db.update(users).set(patch).where(eq(users.id, user.id));
 
     return { ok: true };
+  });
+
+  /**
+   * Смена ника. Покупается в магазине: одна покупка = одна смена.
+   * Ник участвует в ссылке /@ник, поэтому проверяем формат и уникальность.
+   */
+  app.patch('/api/profile/nickname', { preHandler: authenticate }, async (request) => {
+    const body = parseBody(NicknameUpdate, request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const nickname = body.nickname.trim();
+    if (nickname.length < 2 || nickname.length > 24) {
+      throw badRequest('invalid_nickname', 'Ник — от 2 до 24 символов');
+    }
+    if (!/^[a-zA-Zа-яА-ЯёЁ0-9_-]+$/.test(nickname)) {
+      throw badRequest('invalid_nickname', 'Только буквы, цифры, дефис и подчёркивание');
+    }
+
+    const [me] = await db
+      .select({ credits: users.nicknameChangeCredits })
+      .from(users)
+      .where(eq(users.id, user.id));
+
+    if (!me || me.credits <= 0) {
+      throw badRequest('no_nickname_credit', 'Сначала купите смену ника в магазине');
+    }
+
+    const taken = await findUserByNickname(db, nickname);
+    if (taken && taken.id !== user.id) {
+      throw conflict('nickname_taken', 'Такой ник уже занят');
+    }
+
+    await db
+      .update(users)
+      .set({
+        nickname,
+        nicknameChangeCredits: sql`${users.nicknameChangeCredits} - 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, user.id));
+
+    return { ok: true, nickname };
   });
 }

@@ -7,7 +7,7 @@ import {
 } from './api';
 import { formatChips } from './format';
 import {
-  BANNERS,
+  availableBanners,
   ProfileStats,
   ROLE_LABEL,
   WinrateRing,
@@ -38,6 +38,7 @@ export function ProfileScreen({
   const [age, setAge] = useState('');
   const [about, setAbout] = useState('');
   const [banner, setBanner] = useState('burgundy');
+  const [newNickname, setNewNickname] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +70,12 @@ export function ProfileScreen({
     setError(null);
     setNotice(null);
     try {
+      // Смена ника — отдельная операция со своей проверкой на сервере.
+      if (newNickname.trim()) {
+        await api.changeNickname(newNickname.trim());
+        setNewNickname('');
+      }
+
       await api.updateProfile({
         age: age.trim() ? Number(age) : null,
         about: about.trim() ? about.trim() : null,
@@ -129,6 +136,16 @@ export function ProfileScreen({
             {ROLE_LABEL[profile?.role ?? user.role] ?? user.role}
           </span>
           <span className="profile-wall-meta">{ageLabel(profile?.age, profile?.createdAt)}</span>
+          {profile?.trophy && (
+            <span className="profile-trophy" title="Коллекционная фишка">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+                <circle cx="12" cy="12" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M12 6.5v11M6.5 12h11" stroke="currentColor" strokeWidth="1" opacity="0.4" />
+              </svg>
+              <span>MONSTER</span>
+            </span>
+          )}
         </div>
       </section>
 
@@ -202,6 +219,18 @@ export function ProfileScreen({
         <section className="brutal-block">
           <h3 className="brutal-block-sub">Редактировать профиль</h3>
           <div className="profile-edit">
+            {(profile?.nicknameCredits ?? 0) > 0 && (
+              <label className="brutal-field">
+                <span>Новый ник (куплена смена: {profile?.nicknameCredits})</span>
+                <input
+                  className="brutal-input"
+                  placeholder="оставьте пустым, чтобы не менять"
+                  value={newNickname}
+                  onChange={(event) => setNewNickname(event.target.value)}
+                />
+              </label>
+            )}
+
             <label className="brutal-field">
               <span>Возраст</span>
               <input
@@ -226,7 +255,7 @@ export function ProfileScreen({
             <div className="brutal-field">
               <span>Стенка профиля</span>
               <div className="banner-picker">
-                {BANNERS.map((item) => (
+                {availableBanners(profile?.bannerUnlocks).map((item) => (
                   <button
                     key={item.key}
                     type="button"

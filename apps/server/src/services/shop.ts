@@ -1,11 +1,20 @@
 import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { shopItems, shopPurchases } from '../db/schema';
+import { shopItems, shopPurchases, users } from '../db/schema';
 import { getTicketBalance, spendTickets } from './tickets';
-import { credit } from './wallet';
+import { credit, debit, getWallet } from './wallet';
 
 /** Сколько дней считаем «неделей» для лимитов магазина. */
 const WEEK_DAYS = 7;
+
+export interface ShopScene {
+  face: [string, string];
+  back: string;
+  rim: string;
+  engraving: string;
+  accent: string;
+  velvet: string;
+}
 
 export interface ShopItemView {
   id: string;
@@ -13,6 +22,10 @@ export interface ShopItemView {
   description: string;
   price: number;
   kind: string;
+  /** Билеты или фишки. */
+  currency: 'tickets' | 'chips';
+  /** Параметры 3D-сцены карточки. */
+  scene: ShopScene | null;
   amount: number | null;
   limitPerWeek: number | null;
   bought: number;
@@ -21,7 +34,10 @@ export interface ShopItemView {
 }
 
 export interface ShopView {
+  /** Баланс билетов — главная валюта магазина. */
   balance: number;
+  /** Баланс фишек: нужен для товаров, которые продаются за деньги клуба. */
+  chips: number;
   items: ShopItemView[];
 }
 
@@ -29,8 +45,9 @@ export interface ShopView {
 export async function getShop(db: Db, userId: string): Promise<ShopView> {
   const since = new Date(Date.now() - WEEK_DAYS * 24 * 60 * 60 * 1000);
 
-  const [balance, items, bought] = await Promise.all([
+  const [balance, wallet, items, bought] = await Promise.all([
     getTicketBalance(db, userId),
+    getWallet(db, userId),
     db
       .select()
       .from(shopItems)
@@ -47,23 +64,31 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
 
   return {
     balance,
+    chips: wallet.balance,
     items: items.map((item) => {
       const taken = boughtMap.get(item.id) ?? 0;
       const limitReached = item.limitPerWeek !== null && taken >= item.limitPerWeek;
+      const currency: 'tickets' | 'chips' = item.currency === 'chips' ? 'chips' : 'tickets';
+      const have = currency === 'chips' ? wallet.balance : balance;
+
       return {
         id: item.id,
         title: item.title,
         description: item.description,
         price: item.price,
         kind: item.kind,
+        currency,
+        scene: (item.scene as ShopScene | null) ?? null,
         amount: item.amount,
         limitPerWeek: item.limitPerWeek,
         bought: taken,
-        available: !limitReached && balance >= item.price,
+        available: !limitReached && have >= item.price,
         reason: limitReached
           ? 'Лимит на неделю исчерпан'
-          : balance < item.price
-            ? 'Недостаточно билетов'
+          : have < item.price
+            ? currency === 'chips'
+              ? 'Недостаточно фишек'
+              : 'Недостаточно билетов'
             : null,
       };
     }),
@@ -115,13 +140,30 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
     }
   }
 
-  const paid = await spendTickets(db, userId, item.price, `покупка «${item.title}»`);
-  if (!paid.ok) {
-    return { ok: false, error: 'Недостаточно билетов', balance: paid.balance };
+  const currency = item.currency === 'chips' ? 'chips' : 'tickets';
+
+  if (currency === 'chips') {
+    // Цена в фишках — реальные деньги клуба. Списываем ровно цену каталога.
+    try {
+      await debit(db, {
+        userId,
+        amount: item.price,
+        reason: 'club_purchase',
+        note: `магазин: ${item.title}`,
+      });
+    } catch {
+      return { ok: false, error: 'Недостаточно фишек', balance: await getTicketBalance(db, userId) };
+    }
+  } else {
+    const paid = await spendTickets(db, userId, item.price, `покупка «${item.title}»`);
+    if (!paid.ok) {
+      return { ok: false, error: 'Недостаточно билетов', balance: paid.balance };
+    }
   }
 
   await db.insert(shopPurchases).values({ userId, itemId: item.id, price: item.price });
 
+  // Эффект покупки: без него товар был бы просто строчкой в истории.
   if (item.kind === 'chips' && item.amount && item.amount > 0) {
     await credit(db, {
       userId,
@@ -131,9 +173,35 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
     });
   }
 
+  if (item.kind === 'banner') {
+    const payload = (item.payload as { banner?: string } | null) ?? {};
+    if (payload.banner) {
+      await db.execute(sql`
+        update users
+           set banner_unlocks = (
+                 select jsonb_agg(distinct value)
+                   from jsonb_array_elements_text(coalesce(banner_unlocks, '[]'::jsonb) || to_jsonb(${payload.banner}::text))
+               )
+         where id = ${userId}
+      `);
+    }
+  }
+
+  if (item.kind === 'trophy') {
+    const payload = (item.payload as { trophy?: string } | null) ?? {};
+    await db.update(users).set({ trophy: payload.trophy ?? null }).where(eq(users.id, userId));
+  }
+
+  if (item.kind === 'nickname') {
+    await db
+      .update(users)
+      .set({ nicknameChangeCredits: sql`${users.nicknameChangeCredits} + 1` })
+      .where(eq(users.id, userId));
+  }
+
   return {
     ok: true,
-    balance: paid.balance,
+    balance: await getTicketBalance(db, userId),
     item: { id: item.id, title: item.title, kind: item.kind, amount: item.amount },
   };
 }

@@ -39,6 +39,12 @@ export const users = pgTable(
     age: integer('age'),
     about: text('about'),
     bannerColor: text('banner_color').notNull().default('burgundy'),
+    /** Купленные стенки: список ключей, кроме бесплатных. */
+    bannerUnlocks: jsonb('banner_unlocks').notNull().default(sql`'[]'::jsonb`),
+    /** Купленная 3D-фишка профиля. */
+    trophy: text('trophy'),
+    /** Право на смену ника: покупается в магазине. */
+    nicknameChangeCredits: integer('nickname_change_credits').notNull().default(0),
     consentVersion: text('consent_version'),
     consentAt: ts('consent_at'),
     failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),
@@ -425,6 +431,10 @@ export const shopItems = pgTable('shop_items', {
   description: text('description').notNull().default(''),
   price: integer('price').notNull(),
   kind: text('kind').notNull(),
+  /** Валюта цены: билеты активности или фишки. */
+  currency: text('currency').notNull().default('tickets'),
+  /** Параметры 3D-сцены карточки: надписи и цвета. */
+  scene: jsonb('scene'),
   amount: integer('amount'),
   payload: jsonb('payload'),
   limitPerWeek: integer('limit_per_week'),

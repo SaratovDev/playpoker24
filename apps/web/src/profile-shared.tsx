@@ -15,7 +15,7 @@ export interface BannerOption {
   color: string;
 }
 
-/** Пять стенок профиля. Уникальные появятся в магазине. */
+/** Бесплатные стенки профиля. */
 export const BANNERS: readonly BannerOption[] = [
   { key: 'burgundy', label: 'Бордо', color: '#800000' },
   { key: 'crimson', label: 'Алый', color: '#c01010' },
@@ -24,8 +24,25 @@ export const BANNERS: readonly BannerOption[] = [
   { key: 'violet', label: 'Фиалка', color: '#4b0082' },
 ];
 
+/** Платные стенки: открываются покупкой в магазине. */
+export const PAID_BANNERS: readonly BannerOption[] = [
+  { key: 'gold', label: 'Золото', color: '#a8862f' },
+  { key: 'neon', label: 'Неон', color: '#0f5c5c' },
+  { key: 'emerald_3d', label: 'Магия', color: '#2f2a6b' },
+];
+
+/**
+ * Стенки, доступные игроку: бесплатные всегда, платные — только купленные.
+ * Иначе в выборе висели бы цвета, которые нельзя включить.
+ */
+export function availableBanners(unlocks: readonly string[] | undefined): BannerOption[] {
+  const paid = PAID_BANNERS.filter((banner) => (unlocks ?? []).includes(banner.key));
+  return [...BANNERS, ...paid];
+}
+
 export function bannerColor(key: string | undefined | null): string {
-  return BANNERS.find((banner) => banner.key === key)?.color ?? BANNERS[0]!.color;
+  const all = [...BANNERS, ...PAID_BANNERS];
+  return all.find((banner) => banner.key === key)?.color ?? BANNERS[0]!.color;
 }
 
 export const ROLE_LABEL: Record<string, string> = {
