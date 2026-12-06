@@ -6673,7 +6673,7 @@ body {
 
 .rating-row {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1.6fr) 60px 90px 62px 74px;
+  grid-template-columns: 30px minmax(0, 1.5fr) 52px 62px 70px 56px 66px;
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
@@ -6765,7 +6765,7 @@ body {
 
 @media (max-width: 520px) {
   .rating-row {
-    grid-template-columns: 26px minmax(0, 1.4fr) 44px 72px 52px 58px;
+    grid-template-columns: 22px minmax(0, 1.3fr) 38px 50px 56px 44px 52px;
     gap: 6px;
     padding: 9px 8px;
     font-size: 11px;
@@ -7280,4 +7280,106 @@ body {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+/* ==================== ����� � ���������� ==================== */
+
+.rating-cups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.rating-cup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 2px solid #800000;
+  background: #0b0b0b;
+}
+
+.rating-cup-title {
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e9d3a0;
+}
+
+.rating-cup-holder {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(255, 255, 255, 0.3);
+}
+
+.rating-cup-holder:hover {
+  color: var(--brutal-red);
+}
+
+.rating-cup-value {
+  font-size: 11px;
+  color: var(--brutal-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.achievement {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  border: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+}
+
+.achievement.is-locked {
+  opacity: 0.4;
+}
+
+.achievement.is-comet {
+  border-color: rgba(138, 198, 255, 0.45);
+}
+
+.achievement.is-planet {
+  border-color: rgba(65, 186, 65, 0.45);
+}
+
+.achievement.is-star {
+  border-color: rgba(233, 211, 160, 0.5);
+}
+
+.achievement.is-singularity {
+  border-color: rgba(179, 136, 255, 0.6);
+}
+
+.achievement-tier {
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.achievement-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.achievement-note {
+  font-size: 10px;
+  line-height: 1.35;
+  color: #999;
 }

@@ -39,6 +39,10 @@ export interface RatingRow {
   role: string;
   hands: number;
   profit: number;
+  /** Профит в BB: сравним между лимитами. */
+  profitBb: number;
+  /** bb/100 — сколько больших блайндов игрок зарабатывает на 100 раздач. */
+  bbPer100: number;
   wins: number;
   /** Доля выигранных раздач, 0..1. */
   winrate: number;
@@ -70,6 +74,15 @@ export interface RatingWeek {
   current: boolean;
 }
 
+export interface RatingCup {
+  /** gravity — профит, light_year — раздачи, pulsar — винрейт. */
+  key: 'gravity' | 'light_year' | 'pulsar';
+  title: string;
+  value: string;
+  userId: string;
+  nickname: string;
+}
+
 export interface RatingResult {
   period: 'all' | number;
   from: Date | null;
@@ -79,6 +92,8 @@ export interface RatingResult {
   titles: RatingTitle[];
   prize: RatingPrize | null;
   weeks: RatingWeek[];
+  /** Переходящие кубки за всё время: держатели меняются с каждой раздачей. */
+  cups: RatingCup[];
 }
 
 function rowsOf<T>(result: unknown): T[] {
@@ -92,6 +107,8 @@ interface RawRow {
   role: string;
   hands: number;
   profit: number;
+  /** Профит в больших блайндах — главная метрика рейтинга. */
+  profit_bb: number;
   wins: number;
   dealt: number;
   received: number;
@@ -100,7 +117,7 @@ interface RawRow {
 async function standings(db: Db, from: Date | null, to: Date): Promise<RawRow[]> {
   const result = await db.execute(sql`
     with period_hands as (
-      select hp.user_id, hp.net
+      select hp.user_id, hp.net, h.big_blind as bb
         from hand_players hp
         join hands h on h.id = hp.hand_id
         join users u on u.id = hp.user_id
@@ -131,6 +148,7 @@ async function standings(db: Db, from: Date | null, to: Date): Promise<RawRow[]>
            u.role,
            count(ph.user_id)::int as hands,
            coalesce(sum(ph.net), 0)::int as profit,
+           coalesce(sum(case when ph.bb > 0 then ph.net::numeric / ph.bb else 0 end), 0) as profit_bb,
            count(*) filter (where ph.net > 0)::int as wins,
            coalesce(max(d.total), 0)::int as dealt,
            coalesce(max(r.total), 0)::int as received
@@ -148,6 +166,7 @@ async function standings(db: Db, from: Date | null, to: Date): Promise<RawRow[]>
     ...row,
     hands: Number(row.hands),
     profit: Number(row.profit),
+    profit_bb: Number(row.profit_bb),
     wins: Number(row.wins),
     dealt: Number(row.dealt),
     received: Number(row.received),
@@ -172,6 +191,61 @@ export function splitPrizePool(pool: number): [number, number, number] {
   const second = Math.floor(pool * 0.3);
   const third = pool - first - second;
   return [first, second, third];
+}
+
+/** Минимумы для кубков: без них кубок у случайного игрока после пары раздач. */
+const CUP_MIN_HANDS = 500;
+const PULSAR_MIN_HANDS = 1000;
+
+/**
+ * Три переходящих кубка общей таблицы. Держатель — текущий лидер метрики,
+ * поэтому таблица обновляется непрерывно, а не «выдаёт» кубок раз в неделю.
+ */
+function buildCups(rows: readonly RatingRow[]): RatingCup[] {
+  const eligible = rows.filter((row) => row.hands >= CUP_MIN_HANDS);
+  if (eligible.length === 0) return [];
+
+  const top = (list: readonly RatingRow[], compare: (a: RatingRow, b: RatingRow) => number) =>
+    [...list].sort(compare)[0];
+
+  const cups: RatingCup[] = [];
+
+  // Кубок за профит вручаем только тому, кто в плюсе: «лучший минус» — не кубок.
+  const gravity = top(eligible, (a, b) => b.profitBb - a.profitBb);
+  if (gravity && gravity.profitBb > 0) {
+    cups.push({
+      key: 'gravity',
+      title: 'Гравитация',
+      value: `${gravity.profitBb > 0 ? '+' : ''}${gravity.profitBb} BB`,
+      userId: gravity.userId,
+      nickname: gravity.nickname,
+    });
+  }
+
+  const lightYear = top(eligible, (a, b) => b.hands - a.hands);
+  if (lightYear) {
+    cups.push({
+      key: 'light_year',
+      title: 'Световой год',
+      value: `${lightYear.hands} раздач`,
+      userId: lightYear.userId,
+      nickname: lightYear.nickname,
+    });
+  }
+
+  const pulsarPool = eligible.filter((row) => row.hands >= PULSAR_MIN_HANDS);
+  const pulsar = top(pulsarPool, (a, b) => b.winrate - a.winrate);
+  if (pulsar) {
+    cups.push({
+      key: 'pulsar',
+      title: 'Пульсар',
+      value: `${Math.round(pulsar.winrate * 100)}% винрейт`,
+      userId: pulsar.userId,
+      nickname: pulsar.nickname,
+    });
+  }
+
+  return cups;
 }
 
 function buildTitles(rows: readonly RatingRow[], minHands: number): RatingTitle[] {
@@ -253,6 +327,8 @@ export async function computeRating(
     role: row.role,
     hands: row.hands,
     profit: row.profit,
+    profitBb: Math.round(row.profit_bb),
+    bbPer100: row.hands > 0 ? Math.round((row.profit_bb / row.hands) * 1000) / 10 : 0,
     wins: row.wins,
     winrate: row.hands > 0 ? row.wins / row.hands : 0,
     knockoutsDealt: row.dealt,
@@ -263,9 +339,15 @@ export async function computeRating(
 
   // Места и награды считаем только для недельного зачёта и только по порогу.
   if (isPeriodRating) {
+    // Места считаем по профиту в BB: фишки на разных лимитах несравнимы.
     const qualified = rows
       .filter((row) => row.hands >= minHands)
-      .sort((left, right) => right.profit - left.profit || right.hands - left.hands);
+      .sort(
+        (left, right) =>
+          right.profitBb - left.profitBb ||
+          right.hands - left.hands ||
+          right.knockoutsDealt - left.knockoutsDealt,
+      );
 
     qualified.forEach((row, index) => {
       row.place = index + 1;
@@ -300,7 +382,10 @@ export async function computeRating(
     from,
     to,
     minHands,
-    rows: [...rows].sort((left, right) => right.profit - left.profit),
+    rows: [...rows].sort(
+      (left, right) => right.profitBb - left.profitBb || right.hands - left.hands,
+    ),
+    cups: buildCups(rows),
     titles: buildTitles(rows, minHands),
     prize,
     weeks,

@@ -175,6 +175,8 @@ export const hands = pgTable(
     board: jsonb('board'),
     pot: bigint('pot', { mode: 'number' }).notNull().default(0),
     rake: bigint('rake', { mode: 'number' }).notNull().default(0),
+    /** Большой блайнд раздачи: рейтинг считается в BB, а не в фишках. */
+    bigBlind: integer('big_blind').notNull().default(0),
     startedAt: ts('started_at').notNull().defaultNow(),
     endedAt: ts('ended_at'),
   },
@@ -336,6 +338,23 @@ export const tableWaitlist = pgTable(
   (t) => [
     uniqueIndex('table_waitlist_user_idx').on(t.tableId, t.userId),
     index('table_waitlist_order_idx').on(t.tableId, t.createdAt),
+  ],
+);
+
+export const achievements = pgTable(
+  'achievements',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    tier: text('tier').notNull(),
+    awardedAt: ts('awarded_at').notNull().defaultNow(),
+    progress: integer('progress'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.code] }),
+    index('achievements_code_idx').on(t.code),
   ],
 );
 

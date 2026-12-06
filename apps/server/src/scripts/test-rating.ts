@@ -13,6 +13,7 @@ import { handPlayers, hands, knockouts, rakeEntries, ticketEntries } from '../db
 import { TableRuntime } from '../services/table';
 import { credit, getWallet } from '../services/wallet';
 import { setWeekAnchor } from '../services/rating-weeks';
+import { awardAchievements } from '../services/achievements';
 import {
   MIN_HANDS_FOR_RATING,
   awardWeek,
@@ -50,6 +51,7 @@ async function playHand(
       endedAt,
       pot: results.reduce((sum, row) => sum + Math.max(0, row.net), 0),
       rake,
+      bigBlind: 10,
     })
     .returning({ id: hands.id });
 
@@ -219,6 +221,41 @@ await check('билеты за неделю пришли на счёт', async (
     await db.execute(sql`select coalesce(sum(amount),0)::int as total from ticket_entries`),
   )[0];
   assert(Number(tickets?.total ?? 0) > 0, 'билеты начислены');
+});
+
+await check('профит считается в больших блайндах', async () => {
+  const rating = await computeRating(db, { period: 'all', now });
+  const row = rating.rows.find((entry) => entry.userId === alice);
+
+  assert(row, 'Алиса должна быть в таблице');
+  assert(row.hands > 0, 'раздачи должны посчитаться');
+  // Каждая раздача записана с блайндом 10, значит bb/100 = профитBB / руки × 100.
+  assertEqual(
+    row.profitBb,
+    Math.round(row.profit / 10),
+    'профит в BB равен профиту в фишках, делённому на блайнд',
+  );
+  assert(typeof row.bbPer100 === 'number', 'bb/100 должен считаться');
+});
+
+await check('кубок винрейта не выдаётся без порога раздач', async () => {
+  const rating = await computeRating(db, { period: 'all', now });
+  const pulsar = rating.cups.find((cup) => cup.key === 'pulsar');
+
+  // У тестовых игроков меньше 1000 раздач, поэтому «Пульсар» вакантен.
+  assertEqual(pulsar, undefined, 'кубок винрейта без порога');
+});
+
+await check('достижения выдаются по факту раздач', async () => {
+  const issued = await awardAchievements(db, alice);
+
+  assert(issued.includes('first_orbit'), 'первая раздача должна открыть «Первый виток»');
+  assert(issued.includes('to_orbit'), '100+ раздач открывают «Выход на орбиту»');
+  assert(issued.includes('gravity_first'), 'выигранная раздача открывает «Гравитацию»');
+
+  // Повторная выдача ничего не дублирует.
+  const second = await awardAchievements(db, alice);
+  assertEqual(second.length, 0, 'повторных достижений быть не должно');
 });
 
 await check('бо́ты и игроки без рук в рейтинг не попадают', async () => {

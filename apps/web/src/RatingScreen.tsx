@@ -79,6 +79,24 @@ const [busy, setBusy] = useState(false);
         <h1 className="rating-title">Рейтинг</h1>
       </header>
 
+      {(rating?.cups ?? []).length > 0 && (
+        <section className="rating-cups">
+          {(rating?.cups ?? []).map((cup) => (
+            <div key={cup.key} className="rating-cup">
+              <span className="rating-cup-title">{cup.title}</span>
+              <button
+                type="button"
+                className="rating-cup-holder"
+                onClick={() => onOpenPublic(cup.nickname)}
+              >
+                {cup.nickname}
+              </button>
+              <span className="rating-cup-value">{cup.value}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section className="prize-plaque">
         <span className="prize-plaque-label">
           Призовой фонд этой недели
@@ -118,7 +136,8 @@ const [busy, setBusy] = useState(false);
           <span className="rating-cell is-place">#</span>
           <span className="rating-cell is-name">Игрок</span>
           <span className="rating-cell">Раздач</span>
-          <span className="rating-cell">Профит</span>
+          <span className="rating-cell">bb/100</span>
+          <span className="rating-cell">Профит BB</span>
           <span className="rating-cell">Винрейт</span>
           <span className="rating-cell">Нокауты</span>
         </div>
@@ -151,9 +170,13 @@ const [busy, setBusy] = useState(false);
                 )}
               </span>
               <span className="rating-cell">{row.hands}</span>
-              <span className={row.profit >= 0 ? 'rating-cell is-up' : 'rating-cell is-down'}>
-                {row.profit > 0 ? '+' : ''}
-                {formatChips(row.profit)}
+              <span className={row.bbPer100 >= 0 ? 'rating-cell is-up' : 'rating-cell is-down'}>
+                {row.bbPer100 > 0 ? '+' : ''}
+                {row.bbPer100}
+              </span>
+              <span className={row.profitBb >= 0 ? 'rating-cell is-up' : 'rating-cell is-down'}>
+                {row.profitBb > 0 ? '+' : ''}
+                {row.profitBb}
               </span>
               <span className="rating-cell">{Math.round(row.winrate * 100)}%</span>
               <span className="rating-cell">

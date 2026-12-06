@@ -6,6 +6,7 @@ import { handPlayers, hands, ledgerEntries, pokerTables, users } from '../db/sch
 import { authenticate, getAuth } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { getWallet } from '../services/wallet';
+import { achievementCatalog } from '../services/achievements';
 import { badRequest, conflict } from '../lib/errors';
 
 const NicknameParams = z.object({ nickname: z.string().trim().min(1).max(32) });
@@ -113,6 +114,8 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
         trophy: target.trophy ?? null,
         /** Право на смену ника: покупается в магазине. */
         nicknameCredits: target.nicknameChangeCredits ?? 0,
+        /** Постоянные достижения с отметкой «взято». */
+        achievements: await achievementCatalog(db, target.id),
         stats: {
           hands: totals?.count ?? 0,
           net: totals?.net ?? 0,

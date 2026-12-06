@@ -127,12 +127,24 @@ export interface ShopView {
   items: ShopItem[];
 }
 
+export interface RatingCup {
+  key: 'gravity' | 'light_year' | 'pulsar';
+  title: string;
+  value: string;
+  userId: string;
+  nickname: string;
+}
+
 export interface RatingRow {
   userId: string;
   nickname: string;
   role: string;
   hands: number;
   profit: number;
+  /** Профит в больших блайндах — главная метрика. */
+  profitBb: number;
+  /** bb/100. */
+  bbPer100: number;
   wins: number;
   winrate: number;
   knockoutsDealt: number;
@@ -173,6 +185,7 @@ export interface RatingResult {
   titles: RatingTitle[];
   prize: { rake: number; pool: number; places: RatingPrizePlace[] } | null;
   weeks: RatingWeek[];
+  cups: RatingCup[];
 }
 
 export interface BackupItem {
@@ -198,6 +211,16 @@ export interface BackupRunResult {
 }
 
 /** Профиль игрока: витрина, её видят другие участники клуба. */
+export interface AchievementView {
+  code: string;
+  title: string;
+  tier: 'comet' | 'planet' | 'star' | 'singularity';
+  description: string;
+  threshold: number;
+  awardedAt: string | null;
+  progress: number | null;
+}
+
 export interface PublicProfile {
   nickname: string;
   role: Role;
@@ -215,6 +238,7 @@ export interface PublicProfile {
   trophy: string | null;
   /** Сколько смен ника куплено и ещё не потрачено. */
   nicknameCredits: number;
+  achievements: AchievementView[];
   stats: { hands: number; net: number; wins: number };
   isSelf: boolean;
   canSeeEconomy: boolean;

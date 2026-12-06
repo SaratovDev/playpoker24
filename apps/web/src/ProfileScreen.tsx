@@ -203,6 +203,41 @@ export function ProfileScreen({
         net={profile?.stats.net ?? 0}
       />
 
+<section className="brutal-block">
+        <div className="brutal-block-head">
+          <h3 className="brutal-block-sub">Достижения</h3>
+          <span className="brutal-hint">
+            {(profile?.achievements ?? []).filter((item) => item.awardedAt).length} из{' '}
+            {(profile?.achievements ?? []).length}
+          </span>
+        </div>
+        <div className="achievement-grid">
+          {(profile?.achievements ?? []).map((item) => (
+            <div
+              key={item.code}
+              className={
+                item.awardedAt
+                  ? `achievement is-${item.tier}`
+                  : `achievement is-${item.tier} is-locked`
+              }
+              title={item.description}
+            >
+              <span className="achievement-tier">
+                {item.tier === 'comet'
+                  ? 'Комета'
+                  : item.tier === 'planet'
+                    ? 'Планета'
+                    : item.tier === 'star'
+                      ? 'Звезда'
+                      : 'Сингулярность'}
+              </span>
+              <span className="achievement-title">{item.title}</span>
+              <span className="achievement-note">{item.description}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <div className="profile-actions">
         <button type="button" className="brutal-button" onClick={onOpenHistory}>
           История

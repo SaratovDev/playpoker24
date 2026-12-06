@@ -25,6 +25,7 @@ import { RAKE_CAP_BB, computeRake } from '@club/shared';
 import { currentLevel } from './tournament-clock';
 import { finishTournamentIfOver } from './tournament-lifecycle';
 import { awardActivityTickets } from './tickets';
+import { awardAchievements } from './achievements';
 import { getDb, type Db } from '../db/client';
 import { handEvents, handPlayers, hands, knockouts, pokerTables, rakeEntries, tableSeats, tournamentEntries, users } from '../db/schema';
 import { inArray } from 'drizzle-orm';
@@ -816,6 +817,11 @@ export class TableRuntime {
         tableId: this.table.id,
         handNumber: this.handNumber,
         initialSnapshot: toSnapshotEnvelope(dealt.session.activeSnapshot) as never,
+        // Блайнд руки: по нему рейтинг считается в BB, а не в фишках.
+        bigBlind:
+          tournamentBlinds && !tournamentBlinds.finished
+            ? tournamentBlinds.bigBlind
+            : this.table.bigBlind,
         // Без этого контекста руку нельзя восстановить после перезапуска:
         // улицы и шоудаун считает менеджер, а не журнал событий.
         engineState: {
@@ -1169,8 +1175,10 @@ export class TableRuntime {
     }
 
     // Активность: каждые 50 раздач — билет недели. Начисление идемпотентно.
+    // Здесь же проверяем постоянные достижения: один проход по игрокам руки.
     for (const row of participantRows) {
       await awardActivityTickets(db, row.userId);
+      await awardAchievements(db, row.userId);
     }
 
     // Турнир: выбывшие получают место и выходят из игры.
