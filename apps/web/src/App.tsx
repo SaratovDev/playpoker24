@@ -7,9 +7,8 @@ import { HistoryScreen } from './HistoryScreen';
 import { LobbyScreen } from './LobbyScreen';
 import { ProfileScreen } from './ProfileScreen';
 import { PublicProfileScreen } from './PublicProfileScreen';
-import { lazy, Suspense } from 'react';
 
-const ShopScreen = lazy(() => import('./ShopScreen').then((module) => ({ default: module.ShopScreen })));
+import { ShopScreen } from './ShopScreen';
 import { RatingScreen } from './RatingScreen';
 import { TournamentsScreen } from './TournamentsScreen';
 import { TournamentScreen } from './TournamentScreen';
@@ -229,9 +228,7 @@ const goTab = useCallback((tab: TabKey): void => nav({ kind: 'tab', tab }), [nav
       {route.kind === 'tab' && route.tab === 'rating' && <RatingScreen user={user} onOpenPublic={(nickname) => nav({ kind: 'public', nickname })} />}
 
       {route.kind === 'tab' && route.tab === 'shop' && (
-        <Suspense fallback={<main className="page brutal-page"><p className="brutal-text">Загружаю витрину…</p></main>}>
           <ShopScreen user={user} />
-        </Suspense>
       )}
 
       {route.kind === 'tab' && route.tab === 'cash' && (

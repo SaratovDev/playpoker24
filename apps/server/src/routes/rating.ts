@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { getDb } from '../db/client';
-import { awardWeek, computeRating, currentWeekNumber } from '../services/rating';
+import { awardWeek, computeRating, currentWeekNumber, hallOfFame, syncCupHolders } from '../services/rating';
 import { setWeekAnchor } from '../services/rating-weeks';
 import { markAchievementsSeen, unseenAchievements } from '../services/achievements';
 import { writeAudit } from '../services/audit';
@@ -33,9 +33,14 @@ export async function ratingRoutes(app: FastifyInstance): Promise<void> {
     const query = parseBody(RatingQuery, request.query);
     const db = await getDb();
 
-    const rating = await computeRating(db, {
-      period: query.period === undefined ? 'all' : query.period,
-    });
+    const period = query.period === undefined ? 'all' : query.period;
+    const rating = await computeRating(db, { period });
+
+    // Держателей кубков запоминаем при просмотре общей таблицы: так у кубка
+    // появляется дата вручения и лента «перешёл от…».
+    if (period === 'all' && rating.cups.length > 0) {
+      rating.cups = await syncCupHolders(db, rating.cups);
+    }
 
     return rating;
   });
@@ -72,6 +77,12 @@ export async function ratingRoutes(app: FastifyInstance): Promise<void> {
     const { user } = getAuth(request);
     await markAchievementsSeen(db, user.id);
     return { ok: true };
+  });
+
+  /** Зал славы: награды прошлых недель. */
+  app.get('/api/rating/history', { preHandler: authenticate }, async () => {
+    const db = await getDb();
+    return { weeks: await hallOfFame(db) };
   });
 
   /** Выдать награды за неделю: фишки топ-3, билеты по местам, титулы. */

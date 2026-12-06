@@ -18,7 +18,7 @@ interface AdminScreenProps {
   onBack: () => void;
 }
 
-type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups';
+type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups' | 'awards';
 
 const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: 'Обзор' },
@@ -28,6 +28,7 @@ const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'invites', label: 'Инвайты' },
   { id: 'audit', label: 'Аудит' },
   { id: 'backups', label: 'Бэкапы' },
+  { id: 'awards', label: 'Награды' },
 ];
 
 const TABS = BASE_TABS;
@@ -104,7 +105,10 @@ const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
   const [backups, setBackups] = useState<BackupItem[] | null>(null);
   const [backupDir, setBackupDir] = useState<string>('');
   const [backupBusy, setBackupBusy] = useState(false);
-  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [weeks, setWeeks] = useState<Array<{ number: number; current: boolean }>>([]);
+  const [awardBusy, setAwardBusy] = useState<number | null>(null);
+  const [awardNotice, setAwardNotice] = useState<string | null>(null);
   const [days, setDays] = useState(7);
   const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'custom'>('week');
   const [customFrom, setCustomFrom] = useState('');
@@ -187,6 +191,36 @@ const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
     [search, loadPlayers],
   );
 
+  /** Недели и ручная выдача наград: награды — деньги, поэтому только явно. */
+  const loadWeeks = useCallback(async (): Promise<void> => {
+    try {
+      const rating = await api.getRating('all');
+      setWeeks(rating.weeks.map((week) => ({ number: week.number, current: week.current })));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить недели');
+    }
+  }, []);
+
+  const awardWeek = useCallback(
+    async (week: number): Promise<void> => {
+      setAwardBusy(week);
+      setAwardNotice(null);
+      try {
+        const result = await api.awardRatingWeek(week);
+        setAwardNotice(
+          result.awarded.length === 0
+            ? `Week #${week}: выдавать нечего — награды уже выданы`
+            : `Week #${week}: выдано ${result.awarded.length} наград, ${result.chips} фишек и ${result.tickets} билетов`,
+        );
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Не удалось выдать награды');
+      } finally {
+        setAwardBusy(null);
+      }
+    },
+    [],
+  );
+
   const loadBackups = useCallback(async (): Promise<void> => {
     try {
       const response = await api.getBackups();
@@ -254,6 +288,7 @@ const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
     if (tab === 'invites' && invites === null) void loadInvites();
   if (tab === 'audit' && audit === null) void loadAudit();
   if (tab === 'backups' && backups === null) void loadBackups();
+  if (tab === 'awards' && weeks.length === 0) void loadWeeks();
   }, [tab, players, invites, audit, tournaments, loadPlayers, loadInvites, loadAudit, loadTournaments]);
 
   async function createInvites(): Promise<void> {
@@ -1037,6 +1072,37 @@ const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
               </li>
             ))}
             {backups?.length === 0 && <li className="muted small">Копий пока нет.</li>}
+          </ul>
+        </section>
+      )}
+
+      {tab === 'awards' && (
+        <section className="ultra-card">
+          <div className="card-head">
+            <h3 className="card-title">Награды недель</h3>
+          </div>
+          <p className="admin-meta">
+            Фишки топ-3, билеты по местам и титулы. Повторная выдача ничего не дублирует.
+          </p>
+          {awardNotice && <p className="admin-notice">{awardNotice}</p>}
+          <ul className="admin-list">
+            {weeks.map((week) => (
+              <li key={week.number} className="admin-row">
+                <span className="admin-row-main">
+                  <span className="admin-name">Week #{week.number}</span>
+                  {week.current && <span className="admin-meta">идёт сейчас</span>}
+                </span>
+                <button
+                  type="button"
+                  className="admin-action"
+                  disabled={awardBusy !== null}
+                  onClick={() => void awardWeek(week.number)}
+                >
+                  {awardBusy === week.number ? 'Выдаю…' : 'Выдать награды'}
+                </button>
+              </li>
+            ))}
+            {weeks.length === 0 && <li className="muted small">Недели появятся после первых раздач.</li>}
           </ul>
         </section>
       )}

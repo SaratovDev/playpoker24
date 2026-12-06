@@ -78,6 +78,9 @@ async function playHand(
       cap: 100,
       capped: false,
       sawFlop: true,
+      // Явная дата: иначе тест зависит от системных часов и «переезжает»
+      // в другую неделю ровно в полночь.
+      createdAt: endOfWeek,
     });
   }
 
@@ -158,7 +161,7 @@ await check('недели нумеруются от точки отсчёта', 
 
 await check('нокауты считаются в обе стороны', async () => {
   const handId = await playHand(4, endOfWeek, [{ userId: alice, net: 250 }, { userId: bob, net: -250 }], 12);
-  await db.insert(knockouts).values({ handId, winnerId: alice, victimId: bob });
+  await db.insert(knockouts).values({ handId, winnerId: alice, victimId: bob, createdAt: endOfWeek });
 
   const rating = await computeRating(db, { period: 1, now, minHands: 1 });
   const winner = rating.rows.find((row) => row.userId === alice)!;
@@ -280,7 +283,7 @@ await check('нокауты открывают достижения Звезды
   }
 
   for (const handId of handIds) {
-    await db.insert(knockouts).values({ handId, winnerId: alice, victimId: bob });
+    await db.insert(knockouts).values({ handId, winnerId: alice, victimId: bob, createdAt: endOfWeek });
   }
 
   const issued = await awardAchievements(db, alice);

@@ -341,6 +341,14 @@ export const tableWaitlist = pgTable(
   ],
 );
 
+export const cupHolders = pgTable('cup_holders', {
+  cup: text('cup').primaryKey(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  since: ts('since').notNull().defaultNow(),
+  prevUserId: uuid('prev_user_id').references(() => users.id, { onDelete: 'set null' }),
+  prevSince: ts('prev_since'),
+});
+
 export const achievements = pgTable(
   'achievements',
   {

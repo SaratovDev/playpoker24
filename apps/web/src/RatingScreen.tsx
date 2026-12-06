@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type PublicUser, type RatingResult } from './api';
+import { api, type HallOfFameWeek, type PublicUser, type RatingResult } from './api';
 import { formatChips } from './format';
 import { useAnimatedNumber } from './table-timing';
 
@@ -22,6 +22,7 @@ export function RatingScreen({ user, onOpenPublic }: RatingScreenProps): React.J
 const [busy, setBusy] = useState(false);
   const [prizePool, setPrizePool] = useState(0);
   const [prizeWeek, setPrizeWeek] = useState<number | null>(null);
+  const [hall, setHall] = useState<HallOfFameWeek[]>([]);
 
   const load = useCallback(async (next: 'all' | number): Promise<void> => {
     setBusy(true);
@@ -39,6 +40,13 @@ const [busy, setBusy] = useState(false);
   useEffect(() => {
     void load(period);
   }, [period, load]);
+
+  useEffect(() => {
+    void api
+      .getHallOfFame()
+      .then((response) => setHall(response.weeks))
+      .catch(() => setHall([]));
+  }, []);
 
   /**
    * Живой призовой фонд. Число обновляется раз в секунду и «доезжает» до
@@ -94,6 +102,14 @@ const [busy, setBusy] = useState(false);
                 {cup.nickname}
               </button>
               <span className="rating-cup-value">{cup.value}</span>
+              {cup.since && (
+                <span className="rating-cup-since">
+                  с {new Date(cup.since).toLocaleDateString('ru-RU')}
+                </span>
+              )}
+              {cup.previousNickname && (
+                <span className="rating-cup-prev">перешёл от {cup.previousNickname}</span>
+              )}
             </div>
           ))}
         </section>
@@ -172,6 +188,35 @@ const [busy, setBusy] = useState(false);
                 {title.nickname}
               </button>
               <span className="rating-title-value">{title.value}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {hall.length > 0 && (
+        <section className="rating-hall">
+          <h2 className="rating-hall-title">Зал славы</h2>
+          {hall.map((week) => (
+            <div key={week.week} className="rating-hall-week">
+              <span className="rating-hall-week-name">Week #{week.week}</span>
+              <div className="rating-hall-places">
+                {week.places.map((place) => (
+                  <span key={`${week.week}-${place.nickname}-${place.place}`} className="rating-hall-place">
+                    {place.place === 1 ? '🥇' : place.place === 2 ? '🥈' : '🥉'} {place.nickname}
+                    {place.chips > 0 ? ` · +${place.chips}` : ''}
+                    {place.tickets > 0 ? ` · ${place.tickets} бил.` : ''}
+                  </span>
+                ))}
+              </div>
+              {week.titles.length > 0 && (
+                <div className="rating-hall-titles">
+                  {week.titles.map((title) => (
+                    <span key={`${week.week}-${title.title}`} className="rating-hall-title-item">
+                      {title.title}: {title.nickname}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </section>

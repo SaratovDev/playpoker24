@@ -1,6 +1,6 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { ratingAwards, settings, ticketEntries } from '../db/schema';
+import { cupHolders, ratingAwards, settings, ticketEntries, users } from '../db/schema';
 import { credit } from './wallet';
 import { getWeekAnchor, setWeekAnchor } from './rating-weeks';
 
@@ -81,6 +81,11 @@ export interface RatingCup {
   value: string;
   userId: string;
   nickname: string;
+  /** С какого момента кубок у текущего держателя. */
+  since: Date | null;
+  /** Кто держал до него — для ленты «перешёл от…». */
+  previousNickname: string | null;
+  previousSince: Date | null;
 }
 
 export interface RatingResult {
@@ -219,6 +224,9 @@ function buildCups(rows: readonly RatingRow[]): RatingCup[] {
       value: `${gravity.profitBb > 0 ? '+' : ''}${gravity.profitBb} BB`,
       userId: gravity.userId,
       nickname: gravity.nickname,
+      since: null,
+      previousNickname: null,
+      previousSince: null,
     });
   }
 
@@ -230,6 +238,9 @@ function buildCups(rows: readonly RatingRow[]): RatingCup[] {
       value: `${lightYear.hands} раздач`,
       userId: lightYear.userId,
       nickname: lightYear.nickname,
+      since: null,
+      previousNickname: null,
+      previousSince: null,
     });
   }
 
@@ -242,6 +253,9 @@ function buildCups(rows: readonly RatingRow[]): RatingCup[] {
       value: `${Math.round(pulsar.winrate * 100)}% винрейт`,
       userId: pulsar.userId,
       nickname: pulsar.nickname,
+      since: null,
+      previousNickname: null,
+      previousSince: null,
     });
   }
 
@@ -411,6 +425,133 @@ export function buildWeeks(anchor: Date, now: Date): RatingWeek[] {
   }
 
   return weeks.reverse();
+}
+
+/**
+ * Запоминает держателей кубков и время, когда кубок перешёл.
+ *
+ * Вызывается при просмотре общей таблицы: держатель всё равно считается
+ * на лету, а таблица нужна только чтобы показать «с 3 декабря» и от кого
+ * кубок перешёл.
+ */
+export async function syncCupHolders(db: Db, cups: readonly RatingCup[]): Promise<RatingCup[]> {
+  const now = new Date();
+  const rows = await db.select().from(cupHolders);
+  const stored = new Map(rows.map((row) => [row.cup, row]));
+
+  const nicknames = new Map<string, string>();
+  const userIds = rows
+    .flatMap((row) => [row.userId, row.prevUserId])
+    .filter((value): value is string => Boolean(value));
+
+  if (userIds.length > 0) {
+    const people = await db
+      .select({ id: users.id, nickname: users.nickname })
+      .from(users)
+      .where(inArray(users.id, userIds));
+    for (const person of people) nicknames.set(person.id, person.nickname);
+  }
+
+  const result: RatingCup[] = [];
+
+  for (const cup of cups) {
+    const current = stored.get(cup.key);
+
+    if (!current) {
+      await db.insert(cupHolders).values({ cup: cup.key, userId: cup.userId, since: now });
+      result.push({ ...cup, since: now, previousNickname: null, previousSince: null });
+      continue;
+    }
+
+    if (current.userId === cup.userId) {
+      result.push({
+        ...cup,
+        since: current.since,
+        previousNickname: current.prevUserId ? (nicknames.get(current.prevUserId) ?? null) : null,
+        previousSince: current.prevSince ?? null,
+      });
+      continue;
+    }
+
+    // Кубок перешёл к новому игроку: сохраняем прошлого держателя.
+    await db
+      .update(cupHolders)
+      .set({
+        userId: cup.userId,
+        since: now,
+        prevUserId: current.userId,
+        prevSince: current.since,
+      })
+      .where(eq(cupHolders.cup, cup.key));
+
+    result.push({
+      ...cup,
+      since: now,
+      previousNickname: current.userId ? (nicknames.get(current.userId) ?? null) : null,
+      previousSince: current.since,
+    });
+  }
+
+  return result;
+}
+
+export interface HallOfFameWeek {
+  week: number;
+  places: Array<{ place: number | null; nickname: string; chips: number; tickets: number }>;
+  titles: Array<{ title: string; nickname: string }>;
+}
+
+/** Человеческие названия титулов для зала славы. */
+const TITLE_LABEL: Record<string, string> = {
+  profit_legend: 'Profit Legend',
+  legend_fish: 'Legend Fish',
+  winrate_monster: 'Winrate Monster',
+  monster_fish: 'Monster Fish',
+  sniper: 'Sniper',
+  shuffle_machine: 'Shuffle Machine',
+  knocked_out: 'Knocked Out',
+};
+
+/** Зал славы: выданные награды по прошлым неделям. */
+export async function hallOfFame(db: Db, limit = 8): Promise<HallOfFameWeek[]> {
+  const rows = await db.execute(sql`
+    select a.week_number, a.kind, a.title, a.tickets, a.chips, u.nickname
+      from rating_awards a
+      join users u on u.id = a.user_id
+     order by a.week_number desc, a.kind, a.chips desc, a.tickets desc
+     limit ${limit * 30}
+  `);
+
+  const weeks = new Map<number, HallOfFameWeek>();
+
+  for (const row of rowsOf<{
+    week_number: number;
+    kind: string;
+    title: string | null;
+    tickets: number;
+    chips: number;
+    nickname: string;
+  }>(rows)) {
+    const week = weeks.get(row.week_number) ?? { week: row.week_number, places: [], titles: [] };
+    weeks.set(row.week_number, week);
+
+    if (row.kind === 'place') {
+      week.places.push({
+        place: week.places.length + 1,
+        nickname: row.nickname,
+        chips: Number(row.chips),
+        tickets: Number(row.tickets),
+      });
+    } else {
+      // В базе хранится ключ титула — показываем человеческое название.
+      week.titles.push({
+        title: TITLE_LABEL[row.title ?? ''] ?? row.title ?? '',
+        nickname: row.nickname,
+      });
+    }
+  }
+
+  return [...weeks.values()].slice(0, limit);
 }
 
 export interface AwardResult {

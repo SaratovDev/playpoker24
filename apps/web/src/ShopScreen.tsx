@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type PublicUser, type ShopItem, type ShopView } from './api';
-import { ChipScene } from './ChipScene';
+import { ShopSceneSvg } from './ShopSceneSvg';
 
 interface ShopScreenProps {
   user: PublicUser;
@@ -99,14 +99,16 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
           return (
             <article key={item.id} className="shop-card">
               <div className="shop-card-scene">
-                <ChipScene
+                <ShopSceneSvg
                   face={scene.face}
-                  back={scene.back}
-                  rim={scene.rim}
                   engraving={scene.engraving}
                   accent={scene.accent}
                   velvet={scene.velvet}
                 />
+                <span className="shop-card-price">
+                  {item.price}
+                  <span className="shop-card-currency">{currencyLabel}</span>
+                </span>
               </div>
 
               <div className="shop-card-body">
@@ -114,11 +116,6 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
                 <p className="shop-card-text">{item.description}</p>
 
                 <div className="shop-card-foot">
-                  <span className="shop-card-price">
-                    {item.price}
-                    <span className="shop-card-currency">{currencyLabel}</span>
-                  </span>
-
                   <button
                     type="button"
                     className="brutal-button is-primary shop-card-buy"

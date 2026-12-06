@@ -133,6 +133,16 @@ export interface RatingCup {
   value: string;
   userId: string;
   nickname: string;
+  /** С какого момента кубок у держателя. */
+  since: string | null;
+  previousNickname: string | null;
+  previousSince: string | null;
+}
+
+export interface HallOfFameWeek {
+  week: number;
+  places: Array<{ place: number | null; nickname: string; chips: number; tickets: number }>;
+  titles: Array<{ title: string; nickname: string }>;
 }
 
 export interface RatingRow {
@@ -733,6 +743,19 @@ export const api = {
 
   getRating: (period: 'all' | number = 'all') =>
     request<RatingResult>(`/api/rating?period=${period}`),
+
+  getHallOfFame: () => request<{ weeks: HallOfFameWeek[] }>('/api/rating/history'),
+
+  awardRatingWeek: (week: number) =>
+    request<{
+      week: number;
+      chips: number;
+      tickets: number;
+      awarded: Array<{ nickname: string; chips: number; tickets: number; title?: string }>;
+    }>('/api/admin/rating/award', {
+      method: 'POST',
+      body: JSON.stringify({ week }),
+    }),
 
   /** Только фонд текущей недели: опрашивается раз в секунду. */
   getRatingPrize: () =>
