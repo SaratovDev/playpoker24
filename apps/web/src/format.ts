@@ -48,3 +48,14 @@ export const VERIFICATION_LABEL: Record<string, string> = {
   verified: 'подтверждён',
   rejected: 'отклонён',
 };
+/**
+ * Русская форма слова по числу: plural(2, ['год', 'года', 'лет']) → «года».
+ */
+export function plural(count: number, forms: readonly [string, string, string]): string {
+  const abs = Math.abs(Math.trunc(count)) % 100;
+  const last = abs % 10;
+  if (abs > 10 && abs < 20) return forms[2];
+  if (last > 1 && last < 5) return forms[1];
+  if (last === 1) return forms[0];
+  return forms[2];
+}

@@ -15,13 +15,18 @@ export interface TableProfile {
 }
 
 export const DEFAULT_PROFILES: readonly TableProfile[] = [
+  { smallBlind: 1, bigBlind: 2, maxSeats: 6, name: 'NL 1/2' },
   { smallBlind: 5, bigBlind: 10, maxSeats: 6, name: 'NL 5/10' },
   { smallBlind: 25, bigBlind: 50, maxSeats: 6, name: 'NL 25/50' },
   { smallBlind: 5, bigBlind: 10, maxSeats: 2, name: 'NL 5/10 Heads Up' },
 ];
 
+/** За стол пускают со стеком от 25 до 150 больших блайндов. */
+export const BUYIN_MIN_BB = 25;
+export const BUYIN_MAX_BB = 150;
+
 function buyinBounds(bigBlind: number): { min: number; max: number } {
-  return { min: bigBlind * 100, max: bigBlind * 200 };
+  return { min: bigBlind * BUYIN_MIN_BB, max: bigBlind * BUYIN_MAX_BB };
 }
 
 /** Создаёт профиль, если такого открытого стола ещё нет. */

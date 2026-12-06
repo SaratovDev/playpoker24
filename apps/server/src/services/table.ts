@@ -201,8 +201,8 @@ export class TableRuntime {
         name: input.name,
         smallBlind: input.smallBlind,
         bigBlind: input.bigBlind,
-        minBuyin: input.bigBlind * 100,
-        maxBuyin: input.bigBlind * 200,
+        minBuyin: input.bigBlind * 25,
+        maxBuyin: input.bigBlind * 150,
         maxSeats,
       })
       .returning();
