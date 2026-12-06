@@ -236,7 +236,7 @@ export function App(): React.JSX.Element {
           user={user}
           tableId={route.tableId}
           onOpenTournament={(tournamentId) => nav({ kind: 'tournament', tournamentId })}
-          onLeave={() => void boot()}
+          onLeave={() => nav({ kind: 'tab', tab: 'cash' })}
         />
       )}
 

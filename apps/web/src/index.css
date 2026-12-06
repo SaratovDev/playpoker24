@@ -6203,3 +6203,114 @@ body {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* ==================== ����: ����� � ������ ==================== */
+
+.table-exit {
+  padding: 8px 12px;
+  border: 2px solid var(--brutal-red);
+  background: #000;
+  color: var(--brutal-red);
+  font-family: var(--brutal-font);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+.table-exit:hover:not(:disabled) {
+  background: var(--brutal-red);
+  color: #000;
+}
+
+.table-exit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.table-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.table-modal {
+  width: min(360px, 100%);
+  padding: 22px 20px;
+  border: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+}
+
+.table-modal-kicker {
+  margin: 0 0 6px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.table-modal-title {
+  margin: 0 0 10px;
+  font-size: 20px;
+  line-height: 1.15;
+  text-transform: uppercase;
+  letter-spacing: -0.5px;
+}
+
+.table-modal-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #bbb;
+}
+
+.table-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.table-modal-actions .btn {
+  padding: 14px 8px;
+  font-size: 12px;
+}
+
+.sitout-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+}
+
+.sitout-banner-text {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #bbb;
+}
+
+.sitout-banner-button {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border: 2px solid #fff;
+  background: #000;
+  color: #fff;
+  font-family: var(--brutal-font);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sitout-banner-button:hover {
+  background: #fff;
+  color: #000;
+}

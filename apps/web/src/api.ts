@@ -97,6 +97,28 @@ export interface HandDetailData {
   actions: HandActionView[];
 }
 
+export interface BackupItem {
+  name: string;
+  bytes: number;
+  createdAt: string;
+}
+
+export interface BackupRunResult {
+  name: string;
+  bytes: number;
+  createdAt: string;
+  verified: boolean;
+  problems: string[];
+  stats: {
+    migrations: number;
+    users: number;
+    wallets: number;
+    ledgerEntries: number;
+    walletMismatches: number;
+  } | null;
+  removed: string[];
+}
+
 export interface AdminPlayerRow {
   id: string;
   nickname: string;
@@ -573,6 +595,10 @@ export const api = {
     request<{ players: AdminPlayerRow[] }>(
       `/api/admin/players?search=${encodeURIComponent(search)}`,
     ),
+
+  getBackups: () => request<{ dir: string; items: BackupItem[] }>('/api/admin/backups'),
+
+  runBackup: () => request<BackupRunResult>('/api/admin/backup', { method: 'POST' }),
 
   getAdminAudit: () => request<{ entries: AdminAuditRow[] }>('/api/admin/audit?limit=60'),
 

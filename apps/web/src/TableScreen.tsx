@@ -141,7 +141,9 @@ export function TableScreen({
   const [busy, setBusy] = useState(false);
   const [betAmount, setBetAmount] = useState(0);
   const [godOn, setGodOn] = useState(false);
-  const [sittingOut, setSittingOut] = useState(false);
+const [sittingOut, setSittingOut] = useState(false);
+  /** Подтверждение выхода: случайное нажатие не должно выкидывать из-за стола. */
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [flights, setFlights] = useState<
     Array<{ id: string; left: number; top: number; dx: number; dy: number; delay: number }>
   >([]);
@@ -321,9 +323,15 @@ export function TableScreen({
     }
   }
 
+  /**
+   * Выход из-за стола. Сервер либо сразу снимает место и возвращает стек,
+   * либо (если идёт раздача) фолдит игрока и снимает место после неё.
+   * Экран в любом случае уходит в лобби сразу — ждать конца раздачи не нужно.
+   */
   async function leave(): Promise<void> {
     if (busy) return;
     setBusy(true);
+    setConfirmLeave(false);
     try {
       await api.leave(tableId);
     } catch {
@@ -495,6 +503,53 @@ export function TableScreen({
           </div>
         </div>
       )}
+      {confirmLeave && (
+        <div className="table-modal-overlay" role="dialog" aria-modal="true">
+          <div className="table-modal">
+            <p className="table-modal-kicker">Выход</p>
+            <h3 className="table-modal-title">Выйти из-за стола?</h3>
+            <p className="table-modal-text">
+              Стек {formatChips(mySeat?.stack ?? 0)} вернётся в кошелёк.
+              {view?.inHand
+                ? ' Идёт раздача: вы сфолдите и выйдете сразу после неё.'
+                : ' Место освободится сразу.'}
+            </p>
+            <div className="table-modal-actions">
+              <button
+                type="button"
+                className="btn btn-fold"
+                onClick={() => void leave()}
+                disabled={busy}
+              >
+                Выйти
+              </button>
+              <button
+                type="button"
+                className="btn btn-call"
+                onClick={() => setConfirmLeave(false)}
+              >
+                Остаться
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {sittingOut && mySeat && (
+        <div className="sitout-banner">
+          <span className="sitout-banner-text">
+            Сидаут · вы наблюдаете. Раздачи не начинаются, место сохранено.
+          </span>
+          <button
+            type="button"
+            className="sitout-banner-button"
+            onClick={() => void toggleSitOut()}
+          >
+            Вернуться в игру
+          </button>
+        </div>
+      )}
+
       <header className="table-top">
         <div className="table-meta">
           <span className="table-name">{view?.table.name ?? 'Стол'}</span>
@@ -534,8 +589,13 @@ export function TableScreen({
               👁 Карты
             </button>
           )}
-          <button type="button" className="link-button" onClick={() => void leave()} disabled={busy}>
-            Выйти
+          <button
+            type="button"
+            className="table-exit"
+            onClick={() => setConfirmLeave(true)}
+            disabled={busy}
+          >
+            Выйти в лобби
           </button>
         </div>
       </header>

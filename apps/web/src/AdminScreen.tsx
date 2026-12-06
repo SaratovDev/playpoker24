@@ -9,6 +9,7 @@ import {
   type CreateTournamentInput,
   type RakeReport,
   type PublicUser,
+  type BackupItem,
 } from './api';
 import { formatChips } from './format';
 
@@ -17,7 +18,7 @@ interface AdminScreenProps {
   onBack: () => void;
 }
 
-type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit';
+type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups';
 
 const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: 'Обзор' },
@@ -26,6 +27,7 @@ const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'players', label: 'Игроки' },
   { id: 'invites', label: 'Инвайты' },
   { id: 'audit', label: 'Аудит' },
+  { id: 'backups', label: 'Бэкапы' },
 ];
 
 const TABS = BASE_TABS;
@@ -98,7 +100,11 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
   const [players, setPlayers] = useState<AdminPlayerRow[] | null>(null);
   const [search, setSearch] = useState('');
   const [invites, setInvites] = useState<InviteRow[] | null>(null);
-  const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
+const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
+  const [backups, setBackups] = useState<BackupItem[] | null>(null);
+  const [backupDir, setBackupDir] = useState<string>('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [days, setDays] = useState(7);
   const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'custom'>('week');
   const [customFrom, setCustomFrom] = useState('');
@@ -163,6 +169,41 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
     }
   }, []);
 
+  const loadBackups = useCallback(async (): Promise<void> => {
+    try {
+      const response = await api.getBackups();
+      setBackups(response.items);
+      setBackupDir(response.dir);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить копии');
+    }
+  }, []);
+
+  /**
+   * Копия снимается внутри сервера: только так можно безопасно забрать
+   * файл базы, пока клуб работает.
+   */
+  const makeBackup = useCallback(async (): Promise<void> => {
+    setBackupBusy(true);
+    setBackupNotice(null);
+    try {
+      const result = await api.runBackup();
+      const size = `${(result.bytes / (1024 * 1024)).toFixed(1)} МБ`;
+      if (result.verified) {
+        setBackupNotice(
+          `Копия ${result.name} (${size}) проверена: игроков ${result.stats?.users ?? '?'}, проводок ${result.stats?.ledgerEntries ?? '?'}`,
+        );
+      } else {
+        setBackupNotice(`Копия ${result.name} НЕ прошла проверку: ${result.problems.join('; ')}`);
+      }
+      await loadBackups();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Копия не снята');
+    } finally {
+      setBackupBusy(false);
+    }
+  }, [loadBackups]);
+
   useEffect(() => {
     void loadReport(days);
   }, [days, loadReport]);
@@ -193,7 +234,8 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
     if (tab === 'tournaments' && tournaments === null) void loadTournaments();
     if (tab === 'players' && players === null) void loadPlayers('');
     if (tab === 'invites' && invites === null) void loadInvites();
-    if (tab === 'audit' && audit === null) void loadAudit();
+  if (tab === 'audit' && audit === null) void loadAudit();
+  if (tab === 'backups' && backups === null) void loadBackups();
   }, [tab, players, invites, audit, tournaments, loadPlayers, loadInvites, loadAudit, loadTournaments]);
 
   async function createInvites(): Promise<void> {
@@ -926,6 +968,39 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
             {invites?.length === 0 && <li className="muted small">Кодов пока нет.</li>}
           </ul>
         </>
+      )}
+
+      {tab === 'backups' && (
+        <section className="ultra-card">
+          <div className="card-head">
+            <h3 className="card-title">Резервные копии</h3>
+            <button
+              type="button"
+              className="brutal-button is-primary"
+              onClick={() => void makeBackup()}
+              disabled={backupBusy}
+            >
+              {backupBusy ? 'Снимаю…' : 'Снять копию'}
+            </button>
+          </div>
+          <p className="admin-meta">
+            Каждая копия сразу проверяется восстановлением. Каталог: {backupDir || '—'}
+          </p>
+          {backupNotice && <p className="admin-notice">{backupNotice}</p>}
+          <ul className="admin-list">
+            {backups?.map((item) => (
+              <li key={item.name} className="admin-row">
+                <span className="admin-row-main">
+                  <span className="admin-name">{item.name}</span>
+                  <span className="admin-meta">
+                    {(item.bytes / (1024 * 1024)).toFixed(1)} МБ · {formatDate(item.createdAt)}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {backups?.length === 0 && <li className="muted small">Копий пока нет.</li>}
+          </ul>
+        </section>
       )}
 
       {tab === 'audit' && (

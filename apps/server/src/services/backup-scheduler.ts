@@ -41,6 +41,7 @@ export function startBackupScheduler(): () => void {
         );
       }
 
+      if (record.mirrorFile) log(`копия продублирована: ${record.mirrorFile}`);
       if (removed.length > 0) log(`удалены старые копии: ${removed.join(', ')}`);
     } catch (error) {
       console.error(`[backup] ${reason}: копия не снята — ${(error as Error).message}`);

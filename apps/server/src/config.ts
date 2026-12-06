@@ -40,6 +40,12 @@ const EnvSchema = z.object({
   BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(14),
   /** Каталог для копий. По умолчанию `<apps/server>/backups`. */
   BACKUP_DIR: z.string().min(1).optional(),
+  /**
+   * Второй носитель: сюда дублируется каждая копия. Диск может умереть
+   * вместе с базой, поэтому копия должна лежать в двух местах.
+   * Пример: `E:\club-backups` или папка облачного диска.
+   */
+  BACKUP_MIRROR_DIR: z.string().min(1).optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

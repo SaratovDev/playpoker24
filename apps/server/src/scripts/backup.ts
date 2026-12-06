@@ -49,6 +49,7 @@ try {
     process.exitCode = 2;
   }
 
+  if (record.mirrorFile) console.log(`[backup] копия продублирована: ${record.mirrorFile}`);
   if (removed.length > 0) console.log(`[backup] удалены старые: ${removed.join(', ')}`);
 
   const items = await listBackups();

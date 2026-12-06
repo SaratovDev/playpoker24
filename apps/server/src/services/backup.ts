@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import path from 'node:path';
@@ -56,6 +56,8 @@ export interface BackupRecord {
   createdAt: Date;
   driver: 'pglite' | 'pg';
   verification: BackupVerification;
+  /** Копия на втором носителе, если `BACKUP_MIRROR_DIR` задан. */
+  mirrorFile: string | null;
 }
 
 export interface BackupListItem {
@@ -108,6 +110,15 @@ export function backupDir(): string {
   // Читаем env на каждом вызове: тесты подменяют каталог уже после старта.
   const configured = process.env.BACKUP_DIR ?? config.BACKUP_DIR;
   return configured ? path.resolve(configured) : path.resolve(here, '../../backups');
+}
+
+/**
+ * Второй носитель для копий. Пусто — дублирования нет.
+ * Настраивается через `BACKUP_MIRROR_DIR` (внешний диск, папка облака).
+ */
+export function mirrorDir(): string | null {
+  const configured = process.env.BACKUP_MIRROR_DIR ?? config.BACKUP_MIRROR_DIR;
+  return configured ? path.resolve(configured) : null;
 }
 
 function timestamp(date: Date): string {
@@ -179,6 +190,19 @@ export async function createBackup(options: {
   const keep = options.keep ?? config.BACKUP_KEEP;
   await pruneBackups(keep);
 
+  /**
+   * Второй носитель. Копия на том же диске не спасает от смерти диска,
+   * поэтому продублированный файл важнее, чем ещё одна копия рядом.
+   */
+  const mirror = mirrorDir();
+  let mirrorFile: string | null = null;
+  if (mirror && mirror !== dir) {
+    await mkdir(mirror, { recursive: true });
+    mirrorFile = path.join(mirror, name);
+    await copyFile(file, mirrorFile);
+    await pruneBackups(keep, mirror);
+  }
+
   return {
     file,
     name,
@@ -186,6 +210,7 @@ export async function createBackup(options: {
     createdAt,
     driver: driver.kind,
     verification,
+    mirrorFile,
   };
 }
 
@@ -257,9 +282,8 @@ export async function verifyBackup(
   }
 }
 
-/** Список копий, свежие сверху. */
-export async function listBackups(): Promise<BackupListItem[]> {
-  const dir = backupDir();
+/** Список копий, свежие сверху. `dir` нужен для второго носителя. */
+export async function listBackups(dir: string = backupDir()): Promise<BackupListItem[]> {
   let names: string[] = [];
   try {
     names = (await readdir(dir)).filter((name) => /^club-.*\.(tgz|dump)$/.test(name));
@@ -278,8 +302,8 @@ export async function listBackups(): Promise<BackupListItem[]> {
 }
 
 /** Оставляем только `keep` последних копий: место на диске не бесконечное. */
-export async function pruneBackups(keep: number): Promise<string[]> {
-  const items = await listBackups();
+export async function pruneBackups(keep: number, dir: string = backupDir()): Promise<string[]> {
+  const items = await listBackups(dir);
   const extra = items.slice(Math.max(keep, 1));
   const removed: string[] = [];
 
