@@ -8144,3 +8144,88 @@ body {
     margin-left: 0;
   }
 }
+
+/* ==================== ��������� �� ����� ==================== */
+
+.install-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 88px;
+  z-index: 190;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  max-width: min(460px, calc(100vw - 20px));
+  padding: 10px 12px;
+  border: 2px solid #e9d3a0;
+  background: #0b0b0b;
+  animation: install-in 260ms var(--ease-out) both;
+}
+
+@keyframes install-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.install-prompt-icon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.install-prompt-icon img {
+  display: block;
+  border-radius: 3px;
+}
+
+.install-prompt-text {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #ddd;
+}
+
+.install-prompt-action {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border: 2px solid #e9d3a0;
+  background: transparent;
+  color: #e9d3a0;
+  font-family: var(--brutal-font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.install-prompt-action:hover {
+  background: #e9d3a0;
+  color: #000;
+}
+
+.install-prompt-close {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--brutal-dim);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.install-prompt-close:hover {
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .install-prompt {
+    animation: none;
+  }
+}

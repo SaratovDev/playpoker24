@@ -9,6 +9,7 @@ import { ProfileScreen } from './ProfileScreen';
 import { PublicProfileScreen } from './PublicProfileScreen';
 
 import { ShopScreen } from './ShopScreen';
+import { InstallPrompt } from './InstallPrompt';
 import { RatingScreen } from './RatingScreen';
 import { TournamentsScreen } from './TournamentsScreen';
 import { TournamentScreen } from './TournamentScreen';
@@ -175,7 +176,9 @@ const goTab = useCallback((tab: TabKey): void => nav({ kind: 'tab', tab }), [nav
           <h2 className="flat-card-title">Нет связи</h2>
           <p className="flat-text">{fatal}</p>
           <p className="flat-text muted">
-            Запустите <code>pnpm dev</code> и обновите страницу.
+            {typeof navigator !== 'undefined' && !navigator.onLine
+              ? 'Похоже, интернет пропал. Проверьте подключение и обновите страницу — клуб откроется снова.'
+              : 'Сервер клуба не отвечает. Попробуйте обновить страницу через минуту.'}
           </p>
         </div>
       </main>
@@ -303,6 +306,8 @@ const goTab = useCallback((tab: TabKey): void => nav({ kind: 'tab', tab }), [nav
       {(route.kind === 'tab' || route.kind === 'public') && (
         <BottomNav active={activeTab} onSelect={goTab} />
       )}
+
+      <InstallPrompt />
 
       {achievementToast.length > 0 && (
         <div className="achievement-toast" role="status">

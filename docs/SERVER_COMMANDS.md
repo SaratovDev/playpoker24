@@ -480,6 +480,23 @@ df -h / | tail -1
 
 ---
 
+## 12а. PWA: проверка установки
+
+```bash
+# манифест и иконки отдаются
+curl -s https://playpoker24.online/manifest.webmanifest | head -5
+curl -s -o /dev/null -w "%{http_code}\n" https://playpoker24.online/icon-192.png
+
+# service worker на месте
+curl -s -o /dev/null -w "%{http_code}\n" https://playpoker24.online/sw.js
+```
+
+Установка: Chrome — иконка «Установить» в адресной строке; Android — меню →
+«Добавить на главный экран»; iPhone — Поделиться → «На экран „Домой“».
+
+После обновления сайта service worker подтянет новую версию сам: HTML
+запрашивается из сети, у статики хеш в имени.
+
 ## 13. Чего делать нельзя
 
 - **Запускать скрипты при работающем сервисе** — PGlite держит базу, а второй

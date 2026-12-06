@@ -6,6 +6,7 @@ import {
   type TicketSummary,
 } from './api';
 import { formatChips } from './format';
+import { isIosWithoutInstall } from './InstallPrompt';
 import {
   availableBanners,
   ProfileStats,
@@ -246,6 +247,16 @@ export function ProfileScreen({
           ))}
         </div>
       </section>
+
+      {isIosWithoutInstall() && (
+        <section className="brutal-block">
+          <h3 className="brutal-block-sub">Приложение на iPhone</h3>
+          <p className="brutal-text is-dim">
+            Поделиться → «На экран „Домой“». Клуб откроется без адресной строки,
+            как обычное приложение.
+          </p>
+        </section>
+      )}
 
       <div className="profile-actions">
         <button type="button" className="brutal-button" onClick={onOpenHistory}>
