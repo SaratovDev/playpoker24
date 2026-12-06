@@ -26,7 +26,11 @@ const CreateTableBody = z.object({
   maxSeats: z.coerce.number().int().optional(),
 });
 
-const SitBody = z.object({ amount: z.coerce.number().int().positive().max(1_000_000_000) });
+const SitBody = z.object({
+  amount: z.coerce.number().int().positive().max(1_000_000_000),
+  /** Наблюдатель может выбрать конкретное место. */
+  seatIndex: z.coerce.number().int().min(0).max(8).optional(),
+});
 
 export async function tableRoutes(app: FastifyInstance): Promise<void> {
   /** Список столов и информация, за каким столом сидит игрок. */
@@ -160,7 +164,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     const db = await getDb();
 
     const runtime = await TableRuntime.load(db, params.tableId);
-    const player = await runtime.sit(db, user.id, body.amount);
+    const player = await runtime.sit(db, user.id, body.amount, body.seatIndex);
 
     // Сел за стол — из очереди выходим автоматически.
     await db
@@ -257,6 +261,23 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     }
 
     return { tables: openTables.length, removed, refunded, skipped };
+  });
+
+  /**
+   * Докупка за столом. Главный сценарий — игрок обнулился и в течение
+   * REBUY_SECONDS решает, играть дальше или уйти в наблюдатели.
+   */
+  app.post('/api/tables/:tableId/rebuy', { preHandler: authenticate }, async (request) => {
+    const params = parseBody(TableParams, request.params);
+    const body = parseBody(SitBody, request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const runtime = await TableRuntime.load(db, params.tableId);
+    const player = await runtime.rebuy(db, user.id, body.amount);
+
+    await broadcastTable(params.tableId);
+    return { stack: player.stack };
   });
 
   app.post('/api/tables/:tableId/sit-out', { preHandler: authenticate }, async (request, reply) => {

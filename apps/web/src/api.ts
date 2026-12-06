@@ -426,6 +426,8 @@ export interface ClientTableView {
     name: string;
     smallBlind: number;
     bigBlind: number;
+    minBuyin: number;
+    maxBuyin: number;
     maxSeats: number;
     kind: string;
     tournamentId: string | null;
@@ -453,6 +455,10 @@ export interface ClientTableView {
   seq: number;
   actions: readonly ActionOption[];
   inHand: boolean;
+  /** Окно докупки: игрок только что обнулился и решает, играть дальше или нет. */
+  rebuy: { secondsLeft: number; minBuyin: number; maxBuyin: number } | null;
+  /** Стол ждёт чьего-то решения о докупке. */
+  waitingForRebuy: boolean;
 }
 
 export interface PresenceEntry {
@@ -578,8 +584,14 @@ export const api = {
 
   getTable: (tableId: string) => request<{ view: ClientTableView }>(`/api/tables/${tableId}`),
 
-  sit: (tableId: string, amount: number) =>
+  sit: (tableId: string, amount: number, seatIndex?: number) =>
     request<{ stack: number; seatIndex: number }>(`/api/tables/${tableId}/sit`, {
+      method: 'POST',
+      body: JSON.stringify({ amount, seatIndex }),
+    }),
+
+  rebuy: (tableId: string, amount: number) =>
+    request<{ stack: number }>(`/api/tables/${tableId}/rebuy`, {
       method: 'POST',
       body: JSON.stringify({ amount }),
     }),

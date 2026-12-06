@@ -31,7 +31,7 @@ import { inArray } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { shuffledDeck } from './random';
 import { ensureBots } from './bots';
-import { credit, debit } from './wallet';
+import { credit, debit, getWallet } from './wallet';
 
 /**
  * Стол клуба: обёртка над движком плюс деньги.
@@ -158,6 +158,16 @@ export class TableRuntime {
 
   /** Очередь операций по столу: исключает гонку между двумя сокетами. */
   private queue: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Окно докупки после обнуления: `userId → момент, когда игрок уходит
+   * в наблюдатели`. Стол ждёт решения, но не дольше REBUY_SECONDS.
+   * Иначе за heads-up столом с одним обнулившимся раздача не начнётся никогда.
+   */
+  private rebuyDeadlines = new Map<string, number>();
+
+  /** Сколько секунд даём на решение о докупке. */
+  static readonly REBUY_SECONDS = 10;
 
   /**
    * Монотонный счётчик изменений стола. Нужен клиенту, чтобы отличить
@@ -307,11 +317,24 @@ export class TableRuntime {
   }
 
   /** Посадка: фишки уходят из кошелька на место за столом. */
-  async sit(db: Db, userId: string, amount: number): Promise<SeatedPlayer> {
+  /**
+   * Посадка за стол. `wantedSeat` — конкретное место (наблюдатель выбирает сам);
+   * без него садим на первое свободное.
+   */
+  async sit(db: Db, userId: string, amount: number, wantedSeat?: number): Promise<SeatedPlayer> {
     if (this.table.status !== 'open') throw conflict('table_closed', 'Стол закрыт');
     if (this.playerOf(userId)) throw conflict('already_seated', 'Вы уже за этим столом');
 
-    let seatIndex = this.freeSeat();
+    if (wantedSeat !== undefined) {
+      if (!Number.isInteger(wantedSeat) || wantedSeat < 0 || wantedSeat >= this.table.maxSeats) {
+        throw badRequest('invalid_seat', 'Такого места за столом нет');
+      }
+      if (this.players.some((player) => player.seatIndex === wantedSeat)) {
+        throw conflict('seat_taken', 'Место уже занято');
+      }
+    }
+
+    let seatIndex = wantedSeat ?? this.freeSeat();
 
     if (seatIndex === undefined) {
       // Место освобождает бот, но только между раздачами: убрать бота
@@ -375,6 +398,80 @@ export class TableRuntime {
   }
 
   /** Докупка фишек на место: снова из кошелька. */
+  /** Есть ли игроки, ожидающие решения о докупке: пока да — стол ждёт. */
+  get hasPendingRebuys(): boolean {
+    return this.rebuyDeadlines.size > 0;
+  }
+
+  /** Сколько секунд осталось на докупку конкретному игроку. */
+  rebuySecondsLeft(userId: string): number | null {
+    const deadline = this.rebuyDeadlines.get(userId);
+    if (deadline === undefined) return null;
+    return Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  }
+
+  /** Все окна докупки: нужно рассылке, чтобы завести таймер. */
+  get rebuyWindows(): Array<{ userId: string; deadline: number }> {
+    return [...this.rebuyDeadlines].map(([userId, deadline]) => ({ userId, deadline }));
+  }
+
+  /**
+   * После раздачи: обнулившимся игрокам открываем окно докупки.
+   * Если на кошельке меньше минимального закупа — сразу в наблюдатели,
+   * предлагать нечего.
+   */
+  private async openRebuyWindows(db: Db): Promise<void> {
+    if (this.table.kind === 'tournament') return;
+
+    const deadline = Date.now() + TableRuntime.REBUY_SECONDS * 1000;
+
+    for (const player of [...this.players]) {
+      if (player.isBot) continue;
+
+      if (player.stack > 0) {
+        this.rebuyDeadlines.delete(player.userId);
+        continue;
+      }
+
+      // Сидаут и «выход» — это осознанное решение, докупку не предлагаем.
+      if (player.status !== 'occupied') continue;
+
+      const wallet = await getWallet(db, player.userId);
+      if (wallet.balance < this.table.minBuyin) {
+        this.rebuyDeadlines.delete(player.userId);
+        await this.removeSeat(db, player.userId);
+        continue;
+      }
+
+      this.rebuyDeadlines.set(player.userId, deadline);
+    }
+
+    if (this.rebuyDeadlines.size > 0) this.seq += 1;
+  }
+
+  /**
+   * Закрывает окна, у которых вышло время: место освобождается,
+   * игрок становится наблюдателем. Возвращает true, если что-то изменилось.
+   */
+  async expireRebuys(db: Db, now: number = Date.now()): Promise<boolean> {
+    let changed = false;
+
+    for (const [userId, deadline] of [...this.rebuyDeadlines]) {
+      if (deadline > now) continue;
+
+      this.rebuyDeadlines.delete(userId);
+      const player = this.playerOf(userId);
+
+      if (player && player.stack === 0 && !this.isHandInProgress) {
+        await this.removeSeat(db, userId);
+        changed = true;
+      }
+    }
+
+    if (changed) this.seq += 1;
+    return changed;
+  }
+
   async rebuy(db: Db, userId: string, amount: number): Promise<SeatedPlayer> {
     const player = this.playerOf(userId);
     if (!player) throw notFound('Вы не за этим столом');
@@ -402,6 +499,10 @@ export class TableRuntime {
       .update(tableSeats)
       .set({ stack: player.stack })
       .where(and(eq(tableSeats.tableId, this.table.id), eq(tableSeats.userId, userId)));
+
+    // Докупился — окно закрыто, стол может начинать следующую раздачу.
+    this.rebuyDeadlines.delete(userId);
+    this.seq += 1;
 
     return player;
   }
@@ -579,6 +680,7 @@ export class TableRuntime {
 
   /** Убрать место без возврата в кошелёк: выход бота или освобождение под человека. */
   async removeSeat(db: Db, userId: string): Promise<void> {
+    this.rebuyDeadlines.delete(userId);
     await db
       .delete(tableSeats)
       .where(and(eq(tableSeats.tableId, this.table.id), eq(tableSeats.userId, userId)));
@@ -1093,6 +1195,10 @@ export class TableRuntime {
 
     this.manager = undefined;
     this.handId = undefined;
+
+    // Раздача закрыта. Обнулившимся игрокам даём окно докупки, иначе за
+    // heads-up столом с одним нулём раздача не начнётся никогда.
+    await this.openRebuyWindows(db);
   }
 
   /** Срез стола для конкретного игрока: чужие карты не отдаются. */
@@ -1307,6 +1413,18 @@ export class TableRuntime {
       seq: base.seq,
       actions: base.actions,
       inHand: this.manager !== undefined,
+      /**
+       * Окно докупки. Пока оно открыто, стол не начинает новую раздачу:
+       * иначе за heads-up столом с одним обнулившимся игра просто встанет.
+       */
+      rebuy: this.rebuyDeadlines.has(userId)
+        ? {
+            secondsLeft: this.rebuySecondsLeft(userId) ?? 0,
+            minBuyin: this.table.minBuyin,
+            maxBuyin: this.table.maxBuyin,
+          }
+        : null,
+      waitingForRebuy: this.rebuyDeadlines.size > 0,
     };
   }
 }
@@ -1355,6 +1473,10 @@ export interface ClientTableView {
   seq: number;
   actions: readonly { type: string; amount?: number; min?: number; max?: number }[];
   inHand: boolean;
+  /** Окно докупки для этого игрока, если он только что обнулился. */
+  rebuy: { secondsLeft: number; minBuyin: number; maxBuyin: number } | null;
+  /** Стол ждёт чьего-то решения о докупке. */
+  waitingForRebuy: boolean;
 }
 
 /** Загруженный стол по идентификатору (с кешем в памяти процесса). */

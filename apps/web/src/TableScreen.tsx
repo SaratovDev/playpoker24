@@ -144,6 +144,16 @@ export function TableScreen({
 const [sittingOut, setSittingOut] = useState(false);
   /** Подтверждение выхода: случайное нажатие не должно выкидывать из-за стола. */
   const [confirmLeave, setConfirmLeave] = useState(false);
+
+  /** Панель закупки: посадка наблюдателя и докупка после обнуления. */
+  const [buyinOpen, setBuyinOpen] = useState(false);
+  const [buyinSeat, setBuyinSeat] = useState<number | null>(null);
+  const [buyinAmount, setBuyinAmount] = useState('');
+  const [buyinBalance, setBuyinBalance] = useState<number | null>(null);
+  const [buyinBusy, setBuyinBusy] = useState(false);
+  const [buyinError, setBuyinError] = useState<string | null>(null);
+const [rebuyLeft, setRebuyLeft] = useState(0);
+  const [buyinMode, setBuyinMode] = useState<'sit' | 'rebuy'>('sit');
   const [flights, setFlights] = useState<
     Array<{ id: string; left: number; top: number; dx: number; dy: number; delay: number }>
   >([]);
@@ -322,6 +332,89 @@ const [sittingOut, setSittingOut] = useState(false);
       setError(cause instanceof Error ? cause.message : 'Режим бога недоступен');
     }
   }
+
+  /** Открыть панель закупки: наблюдатель выбирает место, обнулившийся докупается. */
+  async function openBuyin(seatIndex: number | null = null): Promise<void> {
+    const min = view?.table.minBuyin ?? 0;
+    const max = view?.table.maxBuyin ?? 0;
+    const bb = view?.table.bigBlind ?? 10;
+    const preferred = Math.max(min, Math.min(max || min, bb * 100));
+
+    setBuyinMode('sit');
+    setBuyinSeat(seatIndex);
+    setBuyinAmount(String(preferred));
+    setBuyinError(null);
+    setBuyinOpen(true);
+
+    try {
+      const response = await api.getWallet();
+      setBuyinBalance(response.wallet.balance);
+    } catch {
+      setBuyinBalance(null);
+    }
+  }
+
+  async function submitBuyin(amount: number): Promise<void> {
+    if (buyinBusy) return;
+    setBuyinBusy(true);
+    setBuyinError(null);
+
+    try {
+      if (view?.rebuy) {
+        await api.rebuy(tableId, amount);
+      } else {
+        await api.sit(tableId, amount, buyinSeat ?? undefined);
+      }
+      setBuyinOpen(false);
+    } catch (cause) {
+      setBuyinError(cause instanceof Error ? cause.message : 'Не удалось сесть за стол');
+    } finally {
+      setBuyinBusy(false);
+    }
+  }
+
+  /** Обнулился — сразу показываем докупку и ведём отсчёт. */
+  useEffect(() => {
+    if (!view?.rebuy) {
+      setRebuyLeft(0);
+      return;
+    }
+
+    setBuyinMode('rebuy');
+    setBuyinOpen(true);
+    setBuyinError(null);
+    setBuyinAmount((current) => {
+      const numeric = Number(current);
+      return numeric >= view.rebuy!.minBuyin && numeric <= view.rebuy!.maxBuyin
+        ? current
+        : String(view.rebuy!.minBuyin);
+    });
+    void api
+      .getWallet()
+      .then((response) => setBuyinBalance(response.wallet.balance))
+      .catch(() => setBuyinBalance(null));
+  }, [view?.rebuy?.minBuyin, view?.rebuy?.maxBuyin]);
+
+  // Окно докупки закрылось (докупился или время вышло) — убираем панель.
+  useEffect(() => {
+    if (!view?.rebuy && buyinMode === 'rebuy') {
+      setBuyinOpen(false);
+      setBuyinMode('sit');
+    }
+  }, [view?.rebuy, buyinMode]);
+
+  useEffect(() => {
+    if (!view?.rebuy) {
+      setRebuyLeft(0);
+      return;
+    }
+
+    setRebuyLeft(view.rebuy.secondsLeft);
+    const timer = setInterval(() => {
+      setRebuyLeft((value) => Math.max(0, value - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [view?.rebuy?.secondsLeft]);
 
   /**
    * Выход из-за стола. Сервер либо сразу снимает место и возвращает стек,
@@ -503,6 +596,37 @@ const [sittingOut, setSittingOut] = useState(false);
           </div>
         </div>
       )}
+      {buyinOpen && view && (
+        <TableBuyinModal
+          title={buyinMode === 'rebuy' ? 'Докупить фишки?' : 'Сесть за стол'}
+          hint={
+            buyinMode === 'rebuy'
+              ? 'Обнулился стек. Докупитесь из баланса, иначе место освободится и вы останетесь наблюдать.'
+              : 'Выберите место и сумму закупки. Фишки спишутся с баланса.'
+          }
+          min={buyinMode === 'rebuy' ? (view.rebuy?.minBuyin ?? view.table.minBuyin) : view.table.minBuyin}
+          max={buyinMode === 'rebuy' ? (view.rebuy?.maxBuyin ?? view.table.maxBuyin) : view.table.maxBuyin}
+          bigBlind={view.table.bigBlind}
+          balance={buyinBalance}
+          amount={buyinAmount}
+          onAmount={setBuyinAmount}
+          freeSeats={
+            buyinMode === 'rebuy'
+              ? null
+              : view.seats.filter((seat) => seat.userId === null).map((seat) => seat.seatIndex)
+          }
+          seatIndex={buyinSeat}
+          onSeat={setBuyinSeat}
+          countdown={buyinMode === 'rebuy' ? rebuyLeft : null}
+          busy={buyinBusy}
+          error={buyinError}
+          confirmLabel={buyinMode === 'rebuy' ? 'Докупить' : 'Сесть'}
+          cancelLabel={buyinMode === 'rebuy' ? 'В наблюдатели' : 'Отмена'}
+          onConfirm={() => void submitBuyin(Number(buyinAmount))}
+          onCancel={() => setBuyinOpen(false)}
+        />
+      )}
+
       {confirmLeave && (
         <div className="table-modal-overlay" role="dialog" aria-modal="true">
           <div className="table-modal">
@@ -570,6 +694,11 @@ const [sittingOut, setSittingOut] = useState(false);
           )}
         </div>
         <div className="table-top-actions">
+          {!mySeat && view && (
+            <button type="button" className="table-seat" onClick={() => void openBuyin()}>
+              Сесть за стол
+            </button>
+          )}
           {mySeat && (
             <button
               type="button"
@@ -848,6 +977,147 @@ const [sittingOut, setSittingOut] = useState(false);
           </div>
         </div>
       </footer>
+    </div>
+  );
+}
+
+interface TableBuyinModalProps {
+  title: string;
+  hint: string;
+  min: number;
+  max: number;
+  bigBlind: number;
+  balance: number | null;
+  amount: string;
+  onAmount: (value: string) => void;
+  /** null — выбор места не нужен (докупка сохраняет место). */
+  freeSeats: number[] | null;
+  seatIndex: number | null;
+  onSeat: (index: number) => void;
+  /** Секунды до перевода в наблюдатели: показываем только при докупке. */
+  countdown: number | null;
+  busy: boolean;
+  error: string | null;
+  confirmLabel: string;
+  cancelLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+function TableBuyinModal({
+  title,
+  hint,
+  min,
+  max,
+  bigBlind,
+  balance,
+  amount,
+  onAmount,
+  freeSeats,
+  seatIndex,
+  onSeat,
+  countdown,
+  busy,
+  error,
+  confirmLabel,
+  cancelLabel,
+  onConfirm,
+  onCancel,
+}: TableBuyinModalProps): React.JSX.Element {
+  const numeric = Number(amount) || 0;
+  const enoughMoney = balance === null || numeric <= balance;
+  const valid = numeric >= min && numeric <= max && enoughMoney;
+
+  const presets = [25, 50, 75, 100, 150].map((bb) => bigBlind * bb);
+
+  return (
+    <div className="table-modal-overlay" role="dialog" aria-modal="true">
+      <div className="table-modal">
+        <p className="table-modal-kicker">
+          {countdown === null ? 'Посадка' : 'Стек обнулился'}
+        </p>
+        <h3 className="table-modal-title">{title}</h3>
+
+        {countdown !== null && (
+          <p className="rebuy-timer">
+            <span className="rebuy-seconds">{countdown}</span>
+            <span className="rebuy-caption">
+              {countdown > 0 ? 'секунд на решение' : 'время вышло — вы в наблюдателях'}
+            </span>
+          </p>
+        )}
+
+        <p className="table-modal-text">{hint}</p>
+
+        {freeSeats && freeSeats.length > 0 && (
+          <div className="seat-picker">
+            <span className="seat-picker-label">Свободные места</span>
+            <div className="seat-picker-row">
+              {freeSeats.map((index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className={seatIndex === index ? 'seat-chip is-active' : 'seat-chip'}
+                  onClick={() => onSeat(index)}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="buyin-field">
+          <label className="buyin-label" htmlFor="table-buyin">
+            Закупка, фишек
+          </label>
+          <input
+            id="table-buyin"
+            className="buyin-input"
+            type="number"
+            inputMode="numeric"
+            value={amount}
+            min={min}
+            max={max}
+            onChange={(event) => onAmount(event.target.value)}
+          />
+        </div>
+
+        <div className="buyin-presets">
+          {presets.map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={numeric === value ? 'buyin-preset is-active' : 'buyin-preset'}
+              onClick={() => onAmount(String(value))}
+              disabled={value < min || value > max}
+            >
+              {Math.round(value / bigBlind)} ББ
+            </button>
+          ))}
+        </div>
+
+        <p className="buyin-hint">
+          Допустимо {min}–{max} фишек
+          {balance !== null ? ` · на балансе ${balance}` : ''}
+        </p>
+        {!enoughMoney && <p className="buyin-error">На балансе не хватает фишек</p>}
+        {error && <p className="buyin-error">{error}</p>}
+
+        <div className="table-modal-actions">
+          <button
+            type="button"
+            className="btn btn-raise"
+            onClick={onConfirm}
+            disabled={busy || !valid}
+          >
+            {busy ? 'Отправляю…' : confirmLabel}
+          </button>
+          <button type="button" className="btn btn-call" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

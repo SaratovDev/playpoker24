@@ -28,6 +28,9 @@ let turnMs = 30_000;
 const turnTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number; actor: string }>();
 const budgets = new WeakMap<Socket, { count: number; resetAt: number }>();
 
+/** Таймеры окна докупки: по истечении обнулившийся уходит в наблюдатели. */
+const rebuyTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number }>();
+
 /** Таймеры ботов: один на стол, чтобы бот не ходил дважды. */
 const botTimers = new Map<string, { handle: NodeJS.Timeout; key: string }>();
 
@@ -74,6 +77,47 @@ function consumeActionBudget(socket: Socket): boolean {
   bucket.count += 1;
   budgets.set(socket, bucket);
   return bucket.count <= ACTIONS_PER_WINDOW;
+}
+
+/**
+ * Таймер докупки. Пока окно открыто, стол ждёт; по истечении игрок уходит
+ * в наблюдатели, и следующая раздача стартует уже без него.
+ */
+function scheduleRebuyTimer(tableId: string, runtime: TableRuntime): void {
+  const windows = runtime.rebuyWindows;
+  const existing = rebuyTimers.get(tableId);
+
+  if (windows.length === 0) {
+    if (existing) {
+      clearTimeout(existing.handle);
+      rebuyTimers.delete(tableId);
+    }
+    return;
+  }
+
+  const nearest = Math.min(...windows.map((window) => window.deadline));
+  if (existing && existing.deadline === nearest) return;
+  if (existing) clearTimeout(existing.handle);
+
+  const handle = setTimeout(
+    () => {
+      rebuyTimers.delete(tableId);
+      void (async () => {
+        try {
+          const db = await getDb();
+          const current = await getTableRuntime(tableId);
+          await current.expireRebuys(db);
+        } catch {
+          // Стол мог закрыться — просто пересчитаем окна ниже.
+        }
+        await broadcastTable(tableId);
+      })();
+    },
+    Math.max(0, nearest - Date.now()) + 250,
+  );
+  handle.unref?.();
+
+  rebuyTimers.set(tableId, { handle, deadline: nearest });
 }
 
 /** Таймер хода: если игрок молчит, сервер играет за него пас. */
@@ -150,6 +194,7 @@ export async function broadcastTable(tableId: string): Promise<void> {
   }
 
   const deadline = scheduleTurnTimer(tableId, runtime);
+  scheduleRebuyTimer(tableId, runtime);
 
   // Смена улицы: даём людям посмотреть новые карты, прежде чем боты продолжат.
   const stageNow = runtime.stage;
@@ -326,6 +371,8 @@ async function autoStartHand(tableId: string): Promise<void> {
     if (runtime.isHandInProgress) return;
     // Без живых игроков новые раздачи не начинаем — только доигрываем текущую.
     if (runtime.humanCount === 0) return;
+    // Кто-то обнулился и решает, докупаться ли: ждём, но не дольше 10 секунд.
+    if (runtime.hasPendingRebuys) return;
     if (runtime.seatedPlayers.filter((player) => player.stack > 0).length < 2) return;
 
     await runtime.startHand(db);

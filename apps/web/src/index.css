@@ -6314,3 +6314,113 @@ body {
   background: #fff;
   color: #000;
 }
+
+/* ==================== ������� � ������� �� ������ ==================== */
+
+.table-seat {
+  padding: 8px 12px;
+  border: 2px solid #800000;
+  background: #800000;
+  color: #fff;
+  font-family: var(--brutal-font);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+.table-seat:hover {
+  background: var(--brutal-red);
+  border-color: var(--brutal-red);
+  color: #000;
+}
+
+.rebuy-timer {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.rebuy-seconds {
+  font-family: var(--brutal-font);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--brutal-red);
+}
+
+.rebuy-caption {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--brutal-dim);
+}
+
+.seat-picker {
+  margin-top: 14px;
+}
+
+.seat-picker-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.seat-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seat-chip {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--brutal-line);
+  background: #000;
+  color: #ddd;
+  font-family: var(--brutal-font);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.seat-chip.is-active {
+  border-color: var(--brutal-red);
+  background: var(--brutal-red);
+  color: #000;
+}
+
+.buyin-field {
+  margin-top: 14px;
+}
+
+.buyin-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.buyin-input {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid var(--brutal-line);
+  background: #000;
+  color: #fff;
+  font-family: var(--brutal-font);
+  font-size: 18px;
+  font-weight: 700;
+  outline: none;
+}
+
+.buyin-input:focus {
+  border-color: #fff;
+}
