@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type MyTableSummary, type PublicUser, type TableSummary } from './api';
 import { formatChips } from './format';
+import { LiveStrip } from './LiveStrip';
 
 interface LobbyScreenProps {
   user: PublicUser;
@@ -167,6 +168,8 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
           </div>
         </div>
       </header>
+
+      <LiveStrip />
 
       {error && (
         <p className="brutal-note is-error" role="alert">

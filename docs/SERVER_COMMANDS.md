@@ -318,6 +318,9 @@ curl -b cookies.txt "http://127.0.0.1:3001/api/admin/audit"
 
 # сводка по игрокам (балансы, роли)
 curl -b cookies.txt "http://127.0.0.1:3001/api/admin/players"
+
+# живые метрики клуба (как на лобби)
+curl -b cookies.txt "http://127.0.0.1:3001/api/live"
 ```
 
 Проверка инварианта кошельков — см. раздел 3 (`wallet:audit`).

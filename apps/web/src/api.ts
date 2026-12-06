@@ -97,6 +97,25 @@ export interface HandDetailData {
   actions: HandActionView[];
 }
 
+export interface LiveWin {
+  nickname: string;
+  amount: number;
+  table: string;
+  ago: number;
+}
+
+export interface LiveMetrics {
+  seated: number;
+  online: number;
+  tables: { open: number; active: number };
+  handsToday: number;
+  handsLastHour: number;
+  rakeToday: number;
+  biggestPot: { pot: number; nickname: string | null; table: string | null } | null;
+  chipsInPlay: number;
+  recentWins: LiveWin[];
+}
+
 export interface ShopScene {
   face: [string, string];
   back: string;
@@ -707,6 +726,8 @@ export const api = {
       '/api/admin/wallet/debit',
       { method: 'POST', body: JSON.stringify(input) },
     ),
+
+  getLive: () => request<LiveMetrics>('/api/live'),
 
   getTables: () => request<TablesResponse>('/api/tables'),
 

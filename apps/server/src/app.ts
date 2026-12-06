@@ -15,6 +15,7 @@ import { ratingRoutes } from './routes/rating';
 import { shopRoutes } from './routes/shop';
 import { ticketRoutes } from './routes/tickets';
 import { walletRoutes } from './routes/wallet';
+import { liveRoutes } from './routes/live';
 
 const ALLOWED_ORIGINS = new Set([config.WEB_ORIGIN]);
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -101,6 +102,7 @@ startTournamentScheduler();
   await app.register(ratingRoutes);
   await app.register(profileRoutes);
   await app.register(tableRoutes);
+  await app.register(liveRoutes);
   await app.register(adminRoutes);
 
   return app;
