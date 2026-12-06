@@ -17,6 +17,9 @@ interface HistoryScreenProps {
 
 type Filter = 'all' | 'win' | 'lose';
 
+/** Длина окружности кольца: 2πr при r = 52. */
+const RING_LENGTH = 2 * Math.PI * 52;
+
 const BOARD_CARDS = (board: HandSummary['board']): string[] => {
   if (!board) return [];
   return [
@@ -133,22 +136,30 @@ export function HistoryScreen({ onBack }: HistoryScreenProps): React.JSX.Element
       <section className="brutal-block">
         <div className="history-rate-head">
           <span className="brutal-block-sub">Винрейт</span>
-          <span className="history-rate-value" style={{ color: rank.color }}>
-            {stats ? `${winRate}%` : '—'}
-          </span>
+          
           <span className="history-rate-rank" style={{ color: rank.color }}>
             {rank.title}
           </span>
         </div>
 
-        <div className="history-rate-track" aria-hidden="true">
-          <span
-            className="history-rate-fill"
-            style={{
-              width: filled ? `${winRate}%` : '0%',
-              background: rank.color,
-            }}
-          />
+        <div className="rate-ring-wrap">
+          <svg className="rate-ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle className="rate-ring-track" cx="60" cy="60" r="52" />
+            <circle
+              className="rate-ring-fill"
+              cx="60"
+              cy="60"
+              r="52"
+              style={{
+                stroke: rank.color,
+                strokeDasharray: RING_LENGTH,
+                strokeDashoffset: filled ? RING_LENGTH * (1 - winRate / 100) : RING_LENGTH,
+              }}
+            />
+          </svg>
+          <span className="rate-ring-value" style={{ color: rank.color }}>
+            {stats ? `${winRate}%` : '—'}
+          </span>
         </div>
 
         <div className="history-rate-scale" aria-hidden="true">
@@ -237,16 +248,17 @@ export function HistoryScreen({ onBack }: HistoryScreenProps): React.JSX.Element
                   )}
                 </span>
 
-                <span className="history-meta">
-                  <span className="history-table">
-                    {hand.tableName} · {hand.smallBlind}/{hand.bigBlind}
+                <span className="history-bottom">
+                  <span className="history-meta">
+                    <span className="history-table">
+                      {hand.tableName} · {hand.smallBlind}/{hand.bigBlind}
+                    </span>
+                    <span className="history-time">{formatDate(hand.startedAt)}</span>
                   </span>
-                  <span className="history-time">{formatDate(hand.startedAt)}</span>
-                </span>
-
-                <span className={`history-net ${netClass(hand.net)}`}>
-                  {hand.net > 0 ? '+' : ''}
-                  {formatChips(hand.net)}
+                  <span className={`history-net ${netClass(hand.net)}`}>
+                    {hand.net > 0 ? '+' : ''}
+                    {formatChips(hand.net)}
+                  </span>
                 </span>
               </button>
             </li>

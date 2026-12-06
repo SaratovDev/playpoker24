@@ -164,13 +164,22 @@ export function App(): React.JSX.Element {
     return <AuthScreen config={config} onDone={(next) => void bootWithUser(next)} />;
   }
 
-  function bootWithUser(next: PublicUser): void {
+  async function bootWithUser(next: PublicUser): Promise<void> {
     setUser(next);
+
     const initial = routeFromPath(window.location.pathname);
     if (initial.kind !== 'tab' || initial.tab !== 'cash') {
       nav(initial, true);
       return;
     }
+
+    // Игрок уже сидит за столом — сразу туда, а не в лобби.
+    const { myTable } = await api.getTables().catch(() => ({ myTable: null }));
+    if (myTable) {
+      nav({ kind: 'table', tableId: myTable.tableId }, true);
+      return;
+    }
+
     nav({ kind: 'tab', tab: 'cash' }, true);
   }
 

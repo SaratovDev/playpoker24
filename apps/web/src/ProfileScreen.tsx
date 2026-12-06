@@ -164,7 +164,15 @@ export function ProfileScreen({
         <section className="brutal-block profile-about-block">
           <div className="brutal-block-head">
             <h3 className="brutal-block-sub">О себе</h3>
-            <button type="button" className="brutal-link" onClick={() => setEditing(true)}>
+            <button type="button" className="brutal-link edit-link" onClick={() => setEditing(true)}>
+              <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                <path
+                  d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8.4 3.5c0-.5-.05-1-.14-1.45l1.75-1.3-1.9-3.3-2.1.8a7.7 7.7 0 0 0-2.5-1.45L14.9 3h-3.8l-.6 2.3a7.7 7.7 0 0 0-2.5 1.45l-2.1-.8-1.9 3.3 1.75 1.3a7.6 7.6 0 0 0 0 2.9L3.9 14.8l1.9 3.3 2.1-.8a7.7 7.7 0 0 0 2.5 1.45l.6 2.3h3.8l.6-2.3a7.7 7.7 0 0 0 2.5-1.45l2.1.8 1.9-3.3-1.75-1.3c.09-.45.14-.95.14-1.45Z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                />
+              </svg>
               Редактировать
             </button>
           </div>
@@ -224,13 +232,7 @@ export function ProfileScreen({
             Админка
           </button>
         )}
-        <button
-          type="button"
-          className="brutal-button is-primary"
-          onClick={() => setEditing(!editing)}
-        >
-          {editing ? 'Отмена' : 'Редактировать профиль'}
-        </button>
+        
       </div>
 
       {editing && (
@@ -258,14 +260,19 @@ export function ProfileScreen({
                 onChange={(event) => setAbout(event.target.value)}
               />
             </label>
-            <button
-              type="button"
-              className="brutal-button is-primary"
-              disabled={busy}
-              onClick={() => void save()}
-            >
-              Сохранить
-            </button>
+            <div className="profile-edit-actions">
+              <button
+                type="button"
+                className="brutal-button is-primary"
+                disabled={busy}
+                onClick={() => void save()}
+              >
+                Сохранить
+              </button>
+              <button type="button" className="brutal-button" onClick={() => setEditing(false)}>
+                Отмена
+              </button>
+            </div>
           </div>
         </section>
       )}

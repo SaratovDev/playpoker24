@@ -6000,3 +6000,206 @@ body {
   cursor: pointer;
   font-family: var(--brutal-font);
 }
+
+/* ==================== ������ �������� ==================== */
+
+.rate-ring-wrap {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  margin: 4px auto 10px;
+}
+
+.rate-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.rate-ring-track {
+  fill: none;
+  stroke: #1a1a1a;
+  stroke-width: 10;
+}
+
+.rate-ring-fill {
+  fill: none;
+  stroke-width: 10;
+  stroke-linecap: butt;
+  transition: stroke-dashoffset 1100ms cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+
+.rate-ring-value {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+
+.history-rate-head {
+  justify-content: center;
+  gap: 8px;
+}
+
+.history-rate-scale {
+  justify-content: center;
+}
+
+/* ������ ��������������� � ���������� */
+.edit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.profile-edit-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* ==================== �������: ������ ������� ==================== */
+
+.history-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.history-cards {
+  flex-wrap: wrap;
+}
+
+.history-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--brutal-line);
+}
+
+.history-meta {
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ==================== ����: ������ � ���������� ����� ==================== */
+
+.table-page .btn,
+.table-page .bet-step,
+.table-page .bet-quick-item {
+  border-radius: 0;
+  font-family: var(--brutal-font);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+  border: 2px solid #fff;
+  background: #000;
+  color: #fff;
+  box-shadow: none;
+  transition: background 120ms steps(2), color 120ms steps(2);
+}
+
+.table-page .btn:disabled,
+.table-page .bet-step:disabled,
+.table-page .bet-quick-item:disabled {
+  opacity: 0.4;
+}
+
+.table-page .btn-fold {
+  border-color: #ff0000;
+  color: #ff0000;
+}
+
+.table-page .btn-fold:hover:not(:disabled) {
+  background: #ff0000;
+  color: #000;
+}
+
+.table-page .btn-call {
+  border-color: #fff;
+}
+
+.table-page .btn-call:hover:not(:disabled) {
+  background: #fff;
+  color: #000;
+}
+
+.table-page .btn-raise {
+  border-color: #800000;
+  background: #800000;
+  color: #fff;
+}
+
+.table-page .btn-raise:hover:not(:disabled) {
+  background: #ff0000;
+  border-color: #ff0000;
+  color: #000;
+}
+
+.action-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.action-row .btn {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bet-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bet-step {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bet-quick {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bet-quick-item {
+  flex: 1;
+  padding: 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bet-quick-item:hover {
+  background: #fff;
+  color: #000;
+}
+
+.raise-slider {
+  flex: 1;
+  accent-color: #ff0000;
+}
+
+.bet-value {
+  min-width: 62px;
+  text-align: right;
+  font-family: var(--brutal-font);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

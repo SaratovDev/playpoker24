@@ -355,8 +355,18 @@ export function TableScreen({
     );
   }, [raiseOption, raiseMin, raiseMax]);
 
+  /** Держим ставку в допустимых границах движка. */
+  function clampBet(value: number): number {
+    return Math.max(raiseMin, Math.min(raiseMax, Math.round(value)));
+  }
+
+  /** Шаг на один большой блайнд: так удобнее подбирать размер. */
+  function nudge(delta: number): void {
+    setBetAmount(clampBet(betAmount + delta));
+  }
+
   function preset(value: number): void {
-    setBetAmount(Math.max(raiseMin, Math.min(raiseMax, Math.round(value))));
+    setBetAmount(clampBet(value));
   }
 
   const boardCards = view
@@ -448,12 +458,7 @@ export function TableScreen({
 
   const pot = view?.potTotal ?? 0;
 
-  const presets = [
-    { label: '33%', value: pot * 0.33 },
-    { label: '50%', value: pot * 0.5 },
-    { label: '75%', value: pot * 0.75 },
-    { label: '100%', value: pot },
-  ];
+    const potTotal = pot;
 
   return (
     <div className={isLandscape ? "table-page is-landscape" : "table-page"}>
@@ -672,33 +677,6 @@ export function TableScreen({
             />
           ))}
 
-          {/* Колонка размеров ставки */}
-          {canRaise && (
-            <div className="bet-sizes">
-              {presets.map((entry) => {
-                const value = Math.max(raiseMin, Math.min(raiseMax, Math.round(entry.value)));
-                return (
-                  <button
-                    key={entry.label}
-                    type="button"
-                    className={betAmount === value ? 'bet-size is-active' : 'bet-size'}
-                    onClick={() => setBetAmount(value)}
-                  >
-                    <span className="bet-size-pct">{entry.label}</span>
-                    <span className="bet-size-amount">{formatChips(value)}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                className={betAmount === raiseMax ? 'bet-size is-active' : 'bet-size'}
-                onClick={() => setBetAmount(raiseMax)}
-              >
-                <span className="bet-size-pct">All-in</span>
-                <span className="bet-size-amount">{formatChips(raiseMax)}</span>
-              </button>
-            </div>
-          )}
         </div>
       </div>
 
@@ -719,19 +697,53 @@ export function TableScreen({
           </div>
 
           {canRaise && (
-            <div className="bet-row">
-              <input
-                className="raise-slider"
-                type="range"
-                min={raiseMin}
-                max={raiseMax}
-                step={1}
-                value={betAmount}
-                onChange={(event) => setBetAmount(Number(event.target.value))}
-                aria-label="Размер ставки"
-              />
-              <span className="bet-value">{formatChips(betAmount)}</span>
-            </div>
+            <>
+              <div className="bet-row">
+                <button
+                  type="button"
+                  className="bet-step"
+                  onClick={() => nudge(-bigBlind)}
+                  aria-label="Уменьшить на большой блайнд"
+                >
+                  −
+                </button>
+                <input
+                  className="raise-slider"
+                  type="range"
+                  min={raiseMin}
+                  max={raiseMax}
+                  step={1}
+                  value={betAmount}
+                  onChange={(event) => setBetAmount(Number(event.target.value))}
+                  aria-label="Размер ставки"
+                />
+                <button
+                  type="button"
+                  className="bet-step"
+                  onClick={() => nudge(bigBlind)}
+                  aria-label="Увеличить на большой блайнд"
+                >
+                  +
+                </button>
+                <span className="bet-value">{formatChips(betAmount)}</span>
+              </div>
+              <div className="bet-quick">
+                <button
+                  type="button"
+                  className="bet-quick-item"
+                  onClick={() => setBetAmount(clampBet(potTotal * 0.5))}
+                >
+                  ½ Pot
+                </button>
+                <button
+                  type="button"
+                  className="bet-quick-item"
+                  onClick={() => setBetAmount(clampBet(potTotal))}
+                >
+                  Pot
+                </button>
+              </div>
+            </>
           )}
 
           <div className="action-row">
