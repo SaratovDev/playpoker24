@@ -7,19 +7,36 @@ import { z } from 'zod';
  * Конфигурация из окружения. Валидируется один раз при старте:
  * упасть на старте лучше, чем на середине вечера клуба.
  */
+/**
+ * Пустое значение в `.env` считаем отсутствующим.
+ *
+ * `BACKUP_MIRROR_DIR=` — это «фича выключена», а не пустая строка: без этой
+ * обёртки zod ругался «Too small: expected string to have >=1 characters»
+ * и сервер не стартовал. Так же ведут себя и остальные необязательные ключи.
+ */
+const optionalText = (): z.ZodType<string | undefined> =>
+  z.preprocess((value) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed === '' ? undefined : trimmed;
+  }, z.string().min(1).optional()) as z.ZodType<string | undefined>;
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().positive().max(65535).default(3001),
 
   /** Если задан — используется реальный Postgres. Иначе локальный PGlite. */
-  DATABASE_URL: z.string().min(1).optional(),
-  PGLITE_DIR: z.string().min(1).default('.data/pglite'),
+  DATABASE_URL: optionalText(),
+  PGLITE_DIR: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().min(1).default('.data/pglite'),
+  ),
 
   COOKIE_SECRET: z.string().min(32, 'COOKIE_SECRET должен быть не короче 32 символов'),
 
   /** Домен cookie: в проде `.club.ru`, чтобы cookie видели и фронт, и api. */
-  COOKIE_DOMAIN: z.string().min(1).optional(),
+  COOKIE_DOMAIN: optionalText(),
 
   /** Срок жизни сессии в днях. */
   SESSION_TTL_DAYS: z.coerce.number().int().positive().max(365).default(30),
@@ -39,13 +56,13 @@ const EnvSchema = z.object({
   /** Сколько последних копий хранить. */
   BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(14),
   /** Каталог для копий. По умолчанию `<apps/server>/backups`. */
-  BACKUP_DIR: z.string().min(1).optional(),
+  BACKUP_DIR: optionalText(),
   /**
    * Второй носитель: сюда дублируется каждая копия. Диск может умереть
    * вместе с базой, поэтому копия должна лежать в двух местах.
    * Пример: `E:\club-backups` или папка облачного диска.
    */
-  BACKUP_MIRROR_DIR: z.string().min(1).optional(),
+  BACKUP_MIRROR_DIR: optionalText(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
