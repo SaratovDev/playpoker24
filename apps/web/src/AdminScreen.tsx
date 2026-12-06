@@ -169,6 +169,24 @@ const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
     }
   }, []);
 
+  /** Выдать или снять роль дилера: статус и иконка, без прав и без фишек. */
+  const setDealerRole = useCallback(
+    async (userId: string, role: 'player' | 'dealer'): Promise<void> => {
+      setBusy(true);
+      setError(null);
+      try {
+        await api.setUserRole(userId, role);
+        await loadPlayers(search);
+        setNotice(role === 'dealer' ? 'Роль дилера выдана' : 'Роль дилера снята');
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Не удалось сменить роль');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [search, loadPlayers],
+  );
+
   const loadBackups = useCallback(async (): Promise<void> => {
     try {
       const response = await api.getBackups();
@@ -927,6 +945,26 @@ const [audit, setAudit] = useState<AdminAuditRow[] | null>(null);
                   </span>
                 </span>
                 <span className="admin-balance">{formatChips(player.balance)}</span>
+                {user.role === 'super_admin' && player.role === 'player' && (
+                  <button
+                    type="button"
+                    className="admin-action"
+                    onClick={() => void setDealerRole(player.id, 'dealer')}
+                    disabled={busy}
+                  >
+                    Дилер
+                  </button>
+                )}
+                {user.role === 'super_admin' && player.role === 'dealer' && (
+                  <button
+                    type="button"
+                    className="admin-action"
+                    onClick={() => void setDealerRole(player.id, 'player')}
+                    disabled={busy}
+                  >
+                    Снять
+                  </button>
+                )}
                 <button
                   type="button"
                   className="admin-action"

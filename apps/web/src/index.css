@@ -6512,3 +6512,281 @@ body {
     transition-duration: 1ms !important;
   }
 }
+
+/* ==================== ������� ==================== */
+
+.rating-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 16px 90px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.rating-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rating-title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -1px;
+  text-transform: uppercase;
+}
+
+.rating-sub {
+  margin: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--brutal-dim);
+}
+
+.rating-weeks {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.rating-week {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border: 2px solid var(--brutal-line);
+  background: #000;
+  color: #bbb;
+  font-family: var(--brutal-font);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+.rating-week.is-active {
+  border-color: var(--brutal-red);
+  color: #fff;
+}
+
+.rating-titles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.rating-title-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+}
+
+.rating-title-name {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #800000;
+}
+
+.rating-title-holder {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.rating-title-value {
+  font-size: 11px;
+  color: var(--brutal-dim);
+}
+
+.rating-prize {
+  padding: 16px;
+  border: 2px solid var(--brutal-line);
+  background: #0b0b0b;
+}
+
+.rating-prize-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rating-prize-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.rating-prize-pool {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.rating-prize-note {
+  margin: 8px 0 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #999;
+}
+
+.rating-prize-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rating-prize-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.rating-prize-place {
+  font-family: var(--brutal-font);
+  font-weight: 700;
+  color: var(--brutal-dim);
+}
+
+.rating-prize-chips {
+  font-weight: 700;
+  color: #41ba41;
+}
+
+.rating-table {
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--brutal-line);
+}
+
+.rating-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1.6fr) 60px 90px 62px 74px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--brutal-line);
+  font-size: 12px;
+}
+
+.rating-row:last-child {
+  border-bottom: none;
+}
+
+.rating-row.is-head {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+  background: #0b0b0b;
+}
+
+.rating-row.is-self {
+  background: #141414;
+}
+
+.rating-row.is-unqualified {
+  opacity: 0.45;
+}
+
+.rating-cell {
+  min-width: 0;
+}
+
+.rating-cell.is-place {
+  font-family: var(--brutal-font);
+  font-weight: 700;
+  color: var(--brutal-dim);
+}
+
+.rating-cell.is-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.rating-cell.is-up {
+  color: #41ba41;
+}
+
+.rating-cell.is-down {
+  color: var(--brutal-red);
+}
+
+.rating-cell-dim {
+  color: var(--brutal-dim);
+}
+
+.rating-note,
+.rating-error,
+.rating-footnote {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--brutal-dim);
+}
+
+.rating-error {
+  color: var(--brutal-red);
+}
+
+.role-badge {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border: 1px solid currentColor;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.role-badge.is-dealer {
+  color: #f0b429;
+}
+
+.role-badge.is-admin {
+  color: #ff0000;
+}
+
+@media (max-width: 520px) {
+  .rating-row {
+    grid-template-columns: 26px minmax(0, 1.4fr) 44px 72px 52px 58px;
+    gap: 6px;
+    padding: 9px 8px;
+    font-size: 11px;
+  }
+}
+
+/* ==================== ������ ������ ==================== */
+
+.dealer-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 5px;
+  color: #f0b429;
+  vertical-align: -2px;
+}
+
+.profile-wall-role .dealer-icon + * {
+  margin-left: 0;
+}
+
+.profile-wall-role {
+  display: inline-flex;
+  align-items: center;
+}

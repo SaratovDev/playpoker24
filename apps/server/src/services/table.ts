@@ -26,7 +26,7 @@ import { currentLevel } from './tournament-clock';
 import { finishTournamentIfOver } from './tournament-lifecycle';
 import { awardActivityTickets } from './tickets';
 import { getDb, type Db } from '../db/client';
-import { handEvents, handPlayers, hands, pokerTables, rakeEntries, tableSeats, tournamentEntries, users } from '../db/schema';
+import { handEvents, handPlayers, hands, knockouts, pokerTables, rakeEntries, tableSeats, tournamentEntries, users } from '../db/schema';
 import { inArray } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { shuffledDeck } from './random';
@@ -1139,6 +1139,33 @@ export class TableRuntime {
 
     if (participantRows.length > 0) {
       await db.insert(handPlayers).values(participantRows).onConflictDoNothing();
+    }
+
+    /**
+     * Нокауты: кто выбил кого.
+     *
+     * Считаем по итоговым стекам: у выбитого стек стал нулём, а выплату
+     * получил победитель. Пишем пару «победитель — выбитый», чтобы потом
+     * одной таблицей считать и «больше всех нокаутов», и «больше всех
+     * получил нокаутов».
+     */
+    const busted = this.players.filter(
+      (player) => !player.isBot && player.stack === 0 && (this.handStartStacks.get(player.userId) ?? 0) > 0,
+    );
+
+    if (busted.length > 0 && payouts.length > 0) {
+      const knockoutWinner = [...payouts].sort((left, right) => right.amount - left.amount)[0];
+      const rows = busted
+        .filter((victim) => victim.userId !== knockoutWinner?.playerId)
+        .map((victim) => ({
+          handId,
+          winnerId: knockoutWinner!.playerId,
+          victimId: victim.userId,
+        }));
+
+      if (rows.length > 0) {
+        await db.insert(knockouts).values(rows).onConflictDoNothing();
+      }
     }
 
     // Активность: каждые 50 раздач — билет недели. Начисление идемпотентно.

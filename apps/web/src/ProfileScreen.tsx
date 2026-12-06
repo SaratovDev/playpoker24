@@ -19,6 +19,7 @@ interface ProfileScreenProps {
 const ROLE_LABEL: Record<string, string> = {
   player: 'Игрок',
   admin: 'Админ',
+  dealer: 'Дилер клуба',
   super_admin: 'Супер-админ',
 };
 
@@ -142,6 +143,17 @@ export function ProfileScreen({
             {user.nickname}
           </button>
           <span className="profile-wall-role">
+            {(profile?.role ?? user.role) === 'dealer' && (
+              <span className="dealer-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14">
+                  <path
+                    d="M12 2c2.5 3.2 5 6.2 5 9.4A5 5 0 0 1 7 11.4C7 8.2 9.5 5.2 12 2Z"
+                    fill="currentColor"
+                  />
+                  <path d="M11 13h2l1.2 8h-4.4L11 13Z" fill="currentColor" />
+                </svg>
+              </span>
+            )}
             {ROLE_LABEL[profile?.role ?? user.role] ?? user.role}
           </span>
           <span className="profile-wall-meta">{ageLabel(profile?.age, profile?.createdAt)}</span>

@@ -333,6 +333,54 @@ export const tableWaitlist = pgTable(
   ],
 );
 
+export const knockouts = pgTable(
+  'knockouts',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    handId: uuid('hand_id')
+      .notNull()
+      .references(() => hands.id, { onDelete: 'cascade' }),
+    winnerId: uuid('winner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    victimId: uuid('victim_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('knockouts_hand_pair_idx').on(t.handId, t.winnerId, t.victimId),
+    index('knockouts_winner_idx').on(t.winnerId, t.createdAt),
+    index('knockouts_victim_idx').on(t.victimId, t.createdAt),
+    index('knockouts_created_idx').on(t.createdAt),
+  ],
+);
+
+export const ratingAwards = pgTable(
+  'rating_awards',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    weekNumber: integer('week_number').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    title: text('title'),
+    tickets: integer('tickets').notNull().default(0),
+    chips: integer('chips').notNull().default(0),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('rating_awards_once_idx').on(
+      t.weekNumber,
+      t.userId,
+      t.kind,
+      sql`coalesce(${t.title}, '')`,
+    ),
+    index('rating_awards_week_idx').on(t.weekNumber),
+  ],
+);
+
 export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
   value: jsonb('value').notNull(),

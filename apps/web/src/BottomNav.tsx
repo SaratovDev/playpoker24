@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 
-export type TabKey = 'cash' | 'tournaments' | 'shop' | 'profile' | 'support';
+export type TabKey = 'cash' | 'tournaments' | 'shop' | 'profile' | 'rating';
 
 interface NavProps {
   active: TabKey;
@@ -48,11 +48,12 @@ function ProfileIcon(): JSX.Element {
   );
 }
 
-function HelpIcon(): JSX.Element {
+/** Рейтинг: столбики — три места на пьедестале. */
+function RatingIcon(): JSX.Element {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
       <path
-        d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v2h2v-2Zm1.8-7.3-.9.9c-.6.6-.9 1.2-.9 2.4h-2v-.5c0-1.1.4-2.1 1.1-2.8l1.3-1.3c.4-.4.6-.9.6-1.4a2 2 0 1 0-4 0H8a4 4 0 1 1 8 0c0 .8-.4 1.6-.9 2.2Z"
+        d="M3 20h4v-8H3v8Zm7 0h4V4h-4v16Zm7 0h4v-5h-4v5Z"
         fill="currentColor"
       />
     </svg>
@@ -64,7 +65,7 @@ const ITEMS: ReadonlyArray<{ key: TabKey; label: string; icon: () => JSX.Element
   { key: 'tournaments', label: 'Турниры', icon: TrophyIcon },
   { key: 'shop', label: 'Магазин', icon: ShopIcon },
   { key: 'profile', label: 'Профиль', icon: ProfileIcon },
-  { key: 'support', label: 'Помощь', icon: HelpIcon },
+  { key: 'rating', label: 'Рейтинг', icon: RatingIcon },
 ];
 
 /**

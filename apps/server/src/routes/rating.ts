@@ -1,0 +1,85 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { authenticate, getAuth, requireAdmin } from '../http/auth';
+import { parseBody } from '../http/validation';
+import { getDb } from '../db/client';
+import { awardWeek, computeRating } from '../services/rating';
+import { setWeekAnchor } from '../services/rating-weeks';
+import { writeAudit } from '../services/audit';
+
+/**
+ * Рейтинг недели.
+ *
+ * Читают все: таблица общая, скрывать нечего. Выдача наград — только админ,
+ * потому что это движение фишек и билетов.
+ */
+const RatingQuery = z.object({
+  /** 'all' — за всё время, иначе номер недели: 1, 2, 3… */
+  period: z.union([z.literal('all'), z.coerce.number().int().positive()]).optional(),
+});
+
+const AwardBody = z.object({
+  week: z.coerce.number().int().positive(),
+});
+
+const AnchorBody = z.object({
+  /** Начало недели №1 в формате ISO или YYYY-MM-DD. */
+  start: z.string().min(4),
+});
+
+export async function ratingRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/rating', { preHandler: authenticate }, async (request) => {
+    const query = parseBody(RatingQuery, request.query);
+    const db = await getDb();
+
+    const rating = await computeRating(db, {
+      period: query.period === undefined ? 'all' : query.period,
+    });
+
+    return rating;
+  });
+
+  /** Выдать награды за неделю: фишки топ-3, билеты по местам, титулы. */
+  app.post('/api/admin/rating/award', { preHandler: requireAdmin }, async (request) => {
+    const body = parseBody(AwardBody, request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const result = await awardWeek(db, body.week, { adminId: user.id });
+
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'rating.award',
+      targetType: 'rating',
+      targetId: `week-${body.week}`,
+      payload: { chips: result.chips, tickets: result.tickets, awarded: result.awarded.length },
+      ip: request.ip,
+    });
+
+    return result;
+  });
+
+  /** Сдвинуть начало нумерации недель. */
+  app.post('/api/admin/rating/anchor', { preHandler: requireAdmin }, async (request) => {
+    const body = parseBody(AnchorBody, request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const start = new Date(body.start);
+    if (Number.isNaN(start.getTime())) {
+      throw new Error('некорректная дата начала недель');
+    }
+
+    await setWeekAnchor(db, start);
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'rating.anchor',
+      targetType: 'settings',
+      targetId: 'rating_week_anchor',
+      payload: { start: start.toISOString() },
+      ip: request.ip,
+    });
+
+    return { start: start.toISOString() };
+  });
+}

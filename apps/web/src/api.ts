@@ -1,4 +1,4 @@
-export type Role = 'player' | 'admin' | 'super_admin';
+export type Role = 'player' | 'dealer' | 'admin' | 'super_admin';
 export type VerificationStatus = 'unverified' | 'verified' | 'rejected';
 
 export interface PublicUser {
@@ -95,6 +95,54 @@ export interface HandDetailData {
   players: HandPlayerView[];
   myNet: number;
   actions: HandActionView[];
+}
+
+export interface RatingRow {
+  userId: string;
+  nickname: string;
+  role: string;
+  hands: number;
+  profit: number;
+  wins: number;
+  winrate: number;
+  knockoutsDealt: number;
+  knockoutsReceived: number;
+  place: number | null;
+  tickets: number;
+}
+
+export interface RatingTitle {
+  key: string;
+  title: string;
+  userId: string;
+  nickname: string;
+  value: string;
+}
+
+export interface RatingWeek {
+  number: number;
+  startsAt: string;
+  endsAt: string;
+  current: boolean;
+}
+
+export interface RatingPrizePlace {
+  place: number;
+  userId: string;
+  nickname: string;
+  chips: number;
+  tickets: number;
+}
+
+export interface RatingResult {
+  period: 'all' | number;
+  from: string | null;
+  to: string;
+  minHands: number;
+  rows: RatingRow[];
+  titles: RatingTitle[];
+  prize: { rake: number; pool: number; places: RatingPrizePlace[] } | null;
+  weeks: RatingWeek[];
 }
 
 export interface BackupItem {
@@ -608,6 +656,9 @@ export const api = {
       `/api/admin/players?search=${encodeURIComponent(search)}`,
     ),
 
+  getRating: (period: 'all' | number = 'all') =>
+    request<RatingResult>(`/api/rating?period=${period}`),
+
   getBackups: () => request<{ dir: string; items: BackupItem[] }>('/api/admin/backups'),
 
   runBackup: () => request<BackupRunResult>('/api/admin/backup', { method: 'POST' }),
@@ -661,7 +712,7 @@ export const api = {
       body: JSON.stringify({ count, expiresInDays }),
     }),
 
-  setUserRole: (userId: string, role: 'player' | 'admin') =>
+  setUserRole: (userId: string, role: 'player' | 'dealer' | 'admin') =>
     request<{ userId: string; role: string }>(`/api/admin/users/${userId}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role }),

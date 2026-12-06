@@ -15,9 +15,9 @@ export const NO_FLOP_NO_DROP = true;
 /** Минимальный рейк в фишках, если он вообще начисляется. */
 export const RAKE_MIN_CHIPS = 1;
 
-export type Role = 'player' | 'admin' | 'super_admin';
+export type Role = 'player' | 'dealer' | 'admin' | 'super_admin';
 
-export const ROLES: readonly Role[] = ['player', 'admin', 'super_admin'];
+export const ROLES: readonly Role[] = ['player', 'dealer', 'admin', 'super_admin'];
 
 export type UserStatus = 'active' | 'blocked';
 
@@ -32,7 +32,8 @@ export type LedgerReason =
   | 'tournament_entry'
   | 'tournament_prize'
   | 'rake'
-  | 'admin_adjustment';
+  | 'admin_adjustment'
+  | 'rating_prize';
 
 export const LEDGER_REASONS: readonly LedgerReason[] = [
   'club_purchase',
@@ -42,6 +43,7 @@ export const LEDGER_REASONS: readonly LedgerReason[] = [
   'tournament_prize',
   'rake',
   'admin_adjustment',
+  'rating_prize',
 ];
 
 export type TableStatus = 'open' | 'paused' | 'closed';

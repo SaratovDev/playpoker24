@@ -22,6 +22,7 @@
     "test:settle": "tsx src/scripts/test-settle.ts",
     "test:backup": "tsx src/scripts/test-backup.ts",
     "test:rebuy": "tsx src/scripts/test-rebuy.ts",
+    "test:rating": "tsx src/scripts/test-rating.ts",
     "backup": "tsx src/scripts/backup.ts",
     "restore": "tsx src/scripts/restore.ts",
     "wallet:audit": "tsx src/scripts/wallet-audit.ts",

@@ -16,6 +16,7 @@ interface PublicProfileScreenProps {
 const ROLE_LABEL: Record<string, string> = {
   player: 'Игрок',
   admin: 'Админ',
+  dealer: 'Дилер клуба',
   super_admin: 'Супер-админ',
 };
 

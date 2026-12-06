@@ -8,7 +8,7 @@ import { LobbyScreen } from './LobbyScreen';
 import { ProfileScreen } from './ProfileScreen';
 import { PublicProfileScreen } from './PublicProfileScreen';
 import { ShopScreen } from './ShopScreen';
-import { SupportScreen } from './SupportScreen';
+import { RatingScreen } from './RatingScreen';
 import { TournamentsScreen } from './TournamentsScreen';
 import { TournamentScreen } from './TournamentScreen';
 import { TableScreen } from './TableScreen';
@@ -58,7 +58,7 @@ function routeFromPath(pathname: string): Route {
   }
   if (path === '/tournaments') return { kind: 'tab', tab: 'tournaments' };
   if (path === '/profile') return { kind: 'tab', tab: 'profile' };
-  if (path === '/support') return { kind: 'tab', tab: 'support' };
+  if (path === '/rating') return { kind: 'tab', tab: 'rating' };
   if (path === '/history') return { kind: 'history' };
   if (path === '/admin') return { kind: 'admin' };
   if (path === '/shop') return { kind: 'tab', tab: 'shop' };
@@ -189,7 +189,7 @@ export function App(): React.JSX.Element {
   return (
     <>
       {route.kind === 'tab' && route.tab === 'tournaments' && <TournamentsScreen />}
-      {route.kind === 'tab' && route.tab === 'support' && <SupportScreen />}
+      {route.kind === 'tab' && route.tab === 'rating' && <RatingScreen user={user} />}
 
       {route.kind === 'tab' && route.tab === 'shop' && <ShopScreen />}
 
