@@ -36,7 +36,8 @@ pnpm -r typecheck
 pnpm test                 # автотесты: торговля, деньги, расчёт раздачи, бэкап, докупка
 pnpm backup               # резервная копия базы (сервер остановлен)
 pnpm restore              # восстановление из копии — см. docs/BACKUP.md
-pnpm wallet:audit         # сверка балансов с журналом проводок`npnpm test:rating          # недельный рейтинг: места, призы, титулы
+pnpm wallet:audit         # сверка балансов с журналом проводок
+pnpm test:rating          # недельный рейтинг: места, призы, титулы
 ```
 
 Здоровье системы: http://localhost:3001/health
