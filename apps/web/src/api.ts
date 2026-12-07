@@ -245,9 +245,20 @@ export interface AchievementView {
   title: string;
   tier: 'comet' | 'planet' | 'star' | 'singularity';
   description: string;
+  /** Легенда: как звучит подвиг. */
+  legend: string;
+  /** Человеческая цель. */
+  goal: string;
+  /** Что даёт достижение. */
+  reward: string;
   threshold: number;
   awardedAt: string | null;
-  progress: number | null;
+  /** Текущий прогресс. */
+  progress: number;
+  /** Цель прогресса. */
+  target: number;
+  /** Доля игроков клуба с этим достижением, %. */
+  rarity: number | null;
 }
 
 export interface PublicProfile {

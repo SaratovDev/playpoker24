@@ -8229,3 +8229,305 @@ body {
     animation: none;
   }
 }
+
+/* ==================== ����������: ��������-��������� ==================== */
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ach-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 10px 14px;
+  border: 1px solid var(--brutal-line);
+  background: #080808;
+  color: #fff;
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 180ms var(--ease-out), border-color 180ms ease, box-shadow 220ms ease;
+}
+
+.ach-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 8%, var(--ach-glow, transparent), transparent 62%);
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+}
+
+.ach-card.is-earned {
+  border-color: var(--ach-color);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ach-color) 35%, transparent),
+    0 10px 30px -12px var(--ach-glow);
+}
+
+.ach-card.is-earned::before {
+  opacity: 0.5;
+}
+
+.ach-card:hover {
+  transform: translateY(-3px);
+}
+
+.ach-card.is-locked {
+  opacity: 0.55;
+}
+
+.ach-card.is-locked:hover {
+  opacity: 0.85;
+}
+
+.ach-card.is-locked .ach-medallion {
+  filter: saturate(0.5);
+}
+
+/* ��������� ������� ������ � ���������� ����������. */
+.ach-medallion {
+  display: block;
+  overflow: visible;
+}
+
+.ach-medallion.is-earned .ach-orbit {
+  transform-origin: 50% 50%;
+  animation: ach-orbit-spin 14s linear infinite;
+}
+
+@keyframes ach-orbit-spin {
+  from {
+    transform: rotate(-24deg);
+  }
+  to {
+    transform: rotate(336deg);
+  }
+}
+
+.ach-card.is-earned .ach-medallion {
+  animation: ach-glow 3.6s ease-in-out infinite;
+}
+
+@keyframes ach-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px var(--ach-glow));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px var(--ach-glow));
+  }
+}
+
+.ach-card-title {
+  font-family: var(--brutal-font);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.ach-card-tier {
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ach-color);
+  opacity: 0.9;
+}
+
+.ach-card-status {
+  margin-top: 2px;
+  font-size: 9px;
+  color: var(--brutal-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ach-card-status.is-done {
+  color: var(--ach-color);
+}
+
+/* ---------- ��������� �������� ���������� ---------- */
+
+.ach-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(4px);
+  animation: ach-fade 180ms ease both;
+}
+
+@keyframes ach-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ach-detail {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: min(640px, 92vh);
+  overflow-y: auto;
+  padding: 26px 20px 22px;
+  border: 2px solid var(--ach-color, #333);
+  background: #070707;
+  text-align: center;
+  animation: ach-pop 220ms var(--ease-out) both;
+}
+
+@keyframes ach-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ach-detail.is-earned {
+  box-shadow: 0 0 60px -18px var(--ach-glow);
+}
+
+.ach-detail-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: #777;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ach-detail-close:hover {
+  color: #fff;
+}
+
+.ach-detail-medallion {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 12px;
+}
+
+.ach-detail-tier {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid var(--ach-color);
+  color: var(--ach-color);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.ach-detail-title {
+  margin: 10px 0 6px;
+  font-family: var(--brutal-font);
+  font-size: 24px;
+  line-height: 1.05;
+  letter-spacing: -0.5px;
+  text-transform: uppercase;
+}
+
+.ach-detail-legend {
+  margin: 0 0 16px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #bdbdbd;
+  font-style: italic;
+}
+
+.ach-detail-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  text-align: left;
+  border-top: 1px solid var(--brutal-line);
+}
+
+.ach-detail-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--brutal-line);
+  font-size: 12px;
+}
+
+.ach-detail-facts dt {
+  margin: 0;
+  color: var(--brutal-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 9px;
+  align-self: center;
+}
+
+.ach-detail-facts dd {
+  margin: 0;
+  text-align: right;
+  color: #e8e8e8;
+}
+
+.ach-detail-hint {
+  margin: 14px 0 0;
+  font-size: 11px;
+  color: var(--brutal-dim);
+}
+
+.ach-detail-hint strong {
+  color: var(--ach-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-card.is-earned .ach-medallion,
+  .ach-medallion.is-earned .ach-orbit,
+  .ach-overlay,
+  .ach-detail {
+    animation: none;
+  }
+}
+
+/* ���������� � ��������� �������: ���������� �������. */
+.ach-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.ach-strip-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 72px;
+}
+
+.ach-strip-title {
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #bbb;
+}

@@ -6,6 +6,7 @@ import {
   type PublicProfile,
 } from './api';
 import { formatChips } from './format';
+import { Medallion } from './AchievementGallery';
 import {
   ProfileStats,
   ROLE_LABEL,
@@ -129,6 +130,31 @@ export function PublicProfileScreen({
             hands={profile.stats.hands}
             net={profile.stats.net}
           />
+
+          {profile.achievements.length > 0 && (
+            <section className="brutal-block">
+              <div className="brutal-block-head">
+                <h3 className="brutal-block-sub">Достижения</h3>
+                <span className="brutal-hint">
+                  {profile.achievements.filter((item) => item.awardedAt).length} из{' '}
+                  {profile.achievements.length}
+                </span>
+              </div>
+              <div className="ach-strip">
+                {profile.achievements
+                  .filter((item) => item.awardedAt)
+                  .map((item) => (
+                    <span key={item.code} className="ach-strip-item" title={item.description}>
+                      <Medallion tier={item.tier} earned progress={1} size={40} />
+                      <span className="ach-strip-title">{item.title}</span>
+                    </span>
+                  ))}
+                {profile.achievements.every((item) => !item.awardedAt) && (
+                  <span className="brutal-text is-dim">Пока ни одного — путь только начинается.</span>
+                )}
+              </div>
+            </section>
+          )}
 
           <section className="brutal-block">
             <div className="brutal-block-head">
