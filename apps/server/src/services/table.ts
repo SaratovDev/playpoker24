@@ -64,6 +64,8 @@ export interface TableRow {
 export interface SeatedPlayer {
   userId: string;
   nickname: string;
+  /** Роль в клубе: по ней рисуем плашку [admin] / [dealer]. */
+  role: string;
   seatIndex: number;
   stack: number;
   status: 'occupied' | 'sitting_out' | 'leaving';
@@ -251,6 +253,7 @@ export class TableRuntime {
         stack: tableSeats.stack,
         status: tableSeats.status,
         nickname: users.nickname,
+        role: users.role,
         isBot: users.isBot,
       })
       .from(tableSeats)
@@ -261,6 +264,7 @@ export class TableRuntime {
     const players: SeatedPlayer[] = seatRows.map((row) => ({
       userId: row.userId,
       nickname: row.nickname,
+      role: row.role,
       seatIndex: row.seatIndex,
       stack: row.stack,
       status:
@@ -383,10 +387,11 @@ export class TableRuntime {
     });
 
     const nicknameRows = await db
-      .select({ nickname: users.nickname })
+      .select({ nickname: users.nickname, role: users.role })
       .from(users)
       .where(eq(users.id, userId));
     const nickname = nicknameRows[0]?.nickname ?? userId;
+    const role = nicknameRows[0]?.role ?? 'player';
 
     await db.insert(tableSeats).values({
       tableId: this.table.id,
@@ -399,6 +404,7 @@ export class TableRuntime {
     const player: SeatedPlayer = {
       userId,
       nickname,
+      role,
       seatIndex,
       stack: amount,
       status: 'occupied',
@@ -684,6 +690,7 @@ export class TableRuntime {
     const player: SeatedPlayer = {
       userId: botUserId,
       nickname,
+      role: 'player',
       seatIndex,
       stack: amount,
       status: 'occupied',
@@ -1449,6 +1456,7 @@ export class TableRuntime {
           seatIndex: index,
           userId: null,
           nickname: null,
+          role: '',
           stack: 0,
           isActor: false,
           isFolded: false,
@@ -1468,6 +1476,7 @@ export class TableRuntime {
         seatIndex: index,
         userId: player.userId,
         nickname: player.nickname,
+        role: player.role,
         stack: engineSeat?.stack ?? player.stack,
         isActor: base.actor === player.userId,
         isFolded: folded.has(player.userId),
@@ -1537,6 +1546,8 @@ export interface SeatView {
   seatIndex: number;
   userId: string | null;
   nickname: string | null;
+  /** Роль в клубе: плашка [admin] / [dealer]. */
+  role: string;
   stack: number;
   isActor: boolean;
   isFolded: boolean;

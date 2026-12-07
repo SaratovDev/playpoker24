@@ -9,10 +9,16 @@ interface AuthScreenProps {
 type Mode = 'login' | 'register';
 
 export function AuthScreen({ config, onDone }: AuthScreenProps): React.JSX.Element {
-  const [mode, setMode] = useState<Mode>('login');
+  const [mode, setMode] = useState<Mode>(() =>
+    new URLSearchParams(window.location.search).get('invite') ? 'register' : 'login',
+  );
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [inviteCode, setInviteCode] = useState(() => {
+    // Ссылка из QR: /?invite=CODE — код подставляется сразу.
+    const fromUrl = new URLSearchParams(window.location.search).get('invite') ?? '';
+    return fromUrl.trim().toUpperCase().slice(0, 32);
+  });
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

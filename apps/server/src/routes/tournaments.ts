@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client';
 import { pokerTables, tableSeats, tournamentEntries, tournamentSeats, tournaments } from '../db/schema';
-import { authenticate, getAuth, requireAdmin } from '../http/auth';
+import { authenticate, getAuth, requireSuperAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
 import { credit, debit } from '../services/wallet';
@@ -172,7 +172,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
    */
   app.post(
     '/api/admin/tournaments/:tournamentId/prepare',
-    { preHandler: requireAdmin },
+    { preHandler: requireSuperAdmin },
     async (request, reply) => {
       const params = parseBody(Params, request.params);
       const db = await getDb();
@@ -541,7 +541,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   /** Запустить турнир: часы уровней и активация заявок. */
   app.post(
     '/api/admin/tournaments/:tournamentId/start',
-    { preHandler: requireAdmin },
+    { preHandler: requireSuperAdmin },
     async (request, reply) => {
       const params = parseBody(Params, request.params);
       const db = await getDb();
@@ -721,7 +721,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       return { ok: true, reentries: entry.reentries + 1, stack: tournament.startingStack };
     },
   );
-  app.post('/api/admin/tournaments', { preHandler: requireAdmin }, async (request, reply) => {
+  app.post('/api/admin/tournaments', { preHandler: requireSuperAdmin }, async (request, reply) => {
     const body = parseBody(CreateTournament, request.body);
     const { user } = getAuth(request);
     const db = await getDb();
@@ -765,7 +765,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
    * Правка турнира. Причина обязательна и попадает в аудит.
    * Условия игры меняет только супер-админ, дату и видимость — любой админ.
    */
-  app.patch('/api/admin/tournaments/:tournamentId', { preHandler: requireAdmin }, async (request, reply) => {
+  app.patch('/api/admin/tournaments/:tournamentId', { preHandler: requireSuperAdmin }, async (request, reply) => {
     const params = parseBody(Params, request.params);
     const body = parseBody(UpdateTournament, request.body);
     const { user } = getAuth(request);
@@ -822,7 +822,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     return { id: params.tournamentId, updated: Object.keys(patch) };
   });
   /** Список турниров для админки, включая черновики. */
-  app.get('/api/admin/tournaments', { preHandler: requireAdmin }, async () => {
+  app.get('/api/admin/tournaments', { preHandler: requireSuperAdmin }, async () => {
     const db = await getDb();
 
     const rows = await db
@@ -847,7 +847,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   /** Переключить статус: анонс, открытая регистрация, идёт, завершён. */
   app.patch(
     '/api/admin/tournaments/:tournamentId/status',
-    { preHandler: requireAdmin },
+    { preHandler: requireSuperAdmin },
     async (request) => {
       const params = parseBody(Params, request.params);
       const body = parseBody(StatusBody, request.body);

@@ -229,6 +229,10 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
                     >
                       {player.nickname}
                     </button>
+                    {(player.role === 'admin' || player.role === 'super_admin') && (
+                      <span className="role-badge is-admin">admin</span>
+                    )}
+                    {player.role === 'dealer' && <span className="role-badge is-dealer">dealer</span>}
                     <span className="table-card-stack">{formatChips(player.stack)}</span>
                   </span>
                 ))}

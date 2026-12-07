@@ -328,7 +328,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     };
   });
   /** Все игроки клуба: баланс, роль, когда пришли. */
-  app.get('/api/admin/players', { preHandler: requireAdmin }, async (request) => {
+  app.get('/api/admin/players', { preHandler: requireSuperAdmin }, async (request) => {
     const query = parseBody(
       z.object({
         search: z.string().trim().max(64).default(''),
@@ -387,7 +387,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Журнал действий администраторов. */
-  app.get('/api/admin/audit', { preHandler: requireAdmin }, async (request) => {
+  app.get('/api/admin/audit', { preHandler: requireSuperAdmin }, async (request) => {
     const query = parseBody(
       z.object({
         limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -417,7 +417,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Оборот и рейк по дням: что клуб заработал за период. */
-  app.get('/api/admin/report', { preHandler: requireAdmin }, async (request) => {
+  app.get('/api/admin/report', { preHandler: requireSuperAdmin }, async (request) => {
     const query = parseBody(
       z.object({ days: z.coerce.number().int().min(1).max(90).default(7) }),
       request.query,
@@ -620,7 +620,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Поиск игрока для кассы. */
-  app.get('/api/admin/users', { preHandler: requireAdmin }, async (request) => {
+  app.get('/api/admin/users', { preHandler: requireSuperAdmin }, async (request) => {
     const body = parseBody(UsersQuery, request.query);
     const db = await getDb();
     if (body.query.length === 0) return { users: [] };
@@ -628,7 +628,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Покупка фишек в клубе: админ начисляет вручную, каждая операция в журнале. */
-  app.post('/api/admin/wallet/credit', { preHandler: requireAdmin }, async (request) => {
+  app.post('/api/admin/wallet/credit', { preHandler: requireSuperAdmin }, async (request) => {
     const body = parseBody(CreditBody, request.body);
     const { user } = getAuth(request);
     const db = await getDb();
@@ -655,7 +655,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Списание: только корректировка с обязательным комментарием. */
-  app.post('/api/admin/wallet/debit', { preHandler: requireAdmin }, async (request) => {
+  app.post('/api/admin/wallet/debit', { preHandler: requireSuperAdmin }, async (request) => {
     const body = parseBody(CashierBody, request.body);
     const { user } = getAuth(request);
     const db = await getDb();
@@ -681,7 +681,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return { wallet, user: target };
   });
 
-  app.get('/api/admin/users/:userId/wallet', { preHandler: requireAdmin }, async (request) => {
+  app.get('/api/admin/users/:userId/wallet', { preHandler: requireSuperAdmin }, async (request) => {
     const params = parseBody(
       z.object({ userId: UserId }),
       request.params,

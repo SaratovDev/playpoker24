@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { authenticate, getAuth, requireAdmin } from '../http/auth';
+import { authenticate, getAuth, requireSuperAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { getDb } from '../db/client';
 import { awardWeek, computeRating, currentWeekNumber, hallOfFame, syncCupHolders } from '../services/rating';
@@ -86,7 +86,7 @@ export async function ratingRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Выдать награды за неделю: фишки топ-3, билеты по местам, титулы. */
-  app.post('/api/admin/rating/award', { preHandler: requireAdmin }, async (request) => {
+  app.post('/api/admin/rating/award', { preHandler: requireSuperAdmin }, async (request) => {
     const body = parseBody(AwardBody, request.body);
     const { user } = getAuth(request);
     const db = await getDb();
@@ -106,7 +106,7 @@ export async function ratingRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Сдвинуть начало нумерации недель. */
-  app.post('/api/admin/rating/anchor', { preHandler: requireAdmin }, async (request) => {
+  app.post('/api/admin/rating/anchor', { preHandler: requireSuperAdmin }, async (request) => {
     const body = parseBody(AnchorBody, request.body);
     const { user } = getAuth(request);
     const db = await getDb();

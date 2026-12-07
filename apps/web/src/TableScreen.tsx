@@ -1393,6 +1393,10 @@ function SeatBox({
         >
           {seat.nickname}
         </button>
+        {(seat.role === 'admin' || seat.role === 'super_admin') && (
+          <span className="role-badge is-admin">admin</span>
+        )}
+        {seat.role === 'dealer' && <span className="role-badge is-dealer">dealer</span>}
         <div className="player-chips">{formatChips(seat.stack)}</div>
       </div>
 

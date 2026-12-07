@@ -576,7 +576,7 @@ export interface TableSummary {
   seated: number;
   waitlist: number;
   myWaitlistPosition: number | null;
-  players: Array<{ userId: string; nickname: string; stack: number }>;
+  players: Array<{ userId: string; nickname: string; stack: number; role: string }>;
 }
 
 export interface TablesResponse {
@@ -596,6 +596,8 @@ export interface SeatView {
   seatIndex: number;
   userId: string | null;
   nickname: string | null;
+  /** Роль в клубе: плашки [admin] и [dealer]. */
+  role: string;
   stack: number;
   isActor: boolean;
   isFolded: boolean;

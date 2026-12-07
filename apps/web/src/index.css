@@ -9308,3 +9308,105 @@ body {
   line-height: 1.5;
   color: var(--brutal-dim);
 }
+
+/* ==================== ������ ����� ==================== */
+
+.role-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  font-family: var(--brutal-font);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.role-badge.is-admin {
+  color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.6);
+}
+
+.role-badge.is-dealer {
+  color: #41ba41;
+  border-color: rgba(65, 186, 65, 0.6);
+}
+
+/* ---------- ������� � QR ---------- */
+
+.invite-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.invite-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.invite-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 2px solid var(--brutal-line);
+  background: #080808;
+}
+
+.invite-card.is-used {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  opacity: 0.5;
+}
+
+.invite-qr {
+  flex-shrink: 0;
+  width: 140px;
+  height: 140px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.invite-qr img {
+  display: block;
+}
+
+.invite-qr-placeholder {
+  color: #000;
+  font-family: var(--brutal-font);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.invite-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.invite-code {
+  font-family: var(--brutal-font);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.invite-hint {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--brutal-dim);
+}
+
+.invite-meta {
+  font-size: 9px;
+  color: var(--brutal-dim);
+}

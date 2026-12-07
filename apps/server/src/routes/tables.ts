@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/client';
 import { pokerTables, tableSeats, tableWaitlist, users } from '../db/schema';
-import { authenticate, getAuth, requireAdmin } from '../http/auth';
+import { authenticate, getAuth, requireSuperAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { badRequest, forbidden } from '../lib/errors';
 import { broadcastTable } from '../realtime';
@@ -63,6 +63,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
         stack: tableSeats.stack,
         seatIndex: tableSeats.seatIndex,
         nickname: users.nickname,
+        role: users.role,
       })
       .from(tableSeats)
       .innerJoin(users, eq(users.id, tableSeats.userId));
@@ -70,7 +71,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     // Игроки за каждым столом: карточка в лобби показывает состав и стеки.
     const playersByTable = new Map<
       string,
-      Array<{ userId: string; nickname: string; stack: number; seatIndex: number }>
+      Array<{ userId: string; nickname: string; stack: number; seatIndex: number; role: string }>
     >();
     for (const seat of seats) {
       const list = playersByTable.get(seat.tableId) ?? [];
@@ -79,6 +80,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
         nickname: seat.nickname,
         stack: seat.stack,
         seatIndex: seat.seatIndex,
+        role: seat.role,
       });
       playersByTable.set(seat.tableId, list);
     }
@@ -169,6 +171,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
             userId: player.userId,
             nickname: player.nickname,
             stack: player.stack,
+            role: player.role,
           })),
         waitlist: waitlistRows.filter((row) => row.tableId === table.id).length,
         myWaitlistPosition: (() => {
@@ -276,7 +279,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
   });
   /** Сидаут: место сохраняется, новые раздачи игрок не получает. */
   /** Освободить все места за всеми открытыми столами (чистка после тестов). */
-  app.post('/api/admin/tables/clear', { preHandler: requireAdmin }, async (request) => {
+  app.post('/api/admin/tables/clear', { preHandler: requireSuperAdmin }, async (request) => {
     const db = await getDb();
     const openTables = await db
       .select() 
@@ -409,7 +412,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post('/api/admin/tables', { preHandler: requireAdmin }, async (request, reply) => {
+  app.post('/api/admin/tables', { preHandler: requireSuperAdmin }, async (request, reply) => {
     const body = parseBody(CreateTableBody, request.body);
     const db = await getDb();
 
@@ -426,7 +429,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
   /** Открыть или закрыть стол: закрытый пропадает из лобби, история остаётся. */
   app.patch(
     '/api/admin/tables/:tableId/status',
-    { preHandler: requireAdmin },
+    { preHandler: requireSuperAdmin },
     async (request) => {
       const params = parseBody(TableParams, request.params);
       const body = parseBody(

@@ -15,6 +15,7 @@ import {
 import { formatChips } from './format';
 import { EconomyPanel } from './EconomyPanel';
 import { ResetPanel } from './ResetPanel';
+import { InviteQr } from './InviteQr';
 
 interface AdminScreenProps {
   user: PublicUser;
@@ -79,7 +80,8 @@ function buildLevels(small: number, big: number) {
   }));
 }
 export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>('overview');
+  // Обычный админ видит только инвайты: деньги и карты — не его зона.
+  const [tab, setTab] = useState<Tab>(() => (user.role === 'super_admin' ? 'overview' : 'invites'));
   const [report, setReport] = useState<AdminReport | null>(null);
   const [rake, setRake] = useState<RakeReport | null>(null);
   const [tournaments, setTournaments] = useState<AdminTournamentRow[] | null>(null);
@@ -552,7 +554,11 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
       </section>
 
       <div className="filter-row" role="tablist" aria-label="Разделы админки">
-        {TABS.filter((entry) => entry.id !== 'reset' || user.role === 'super_admin').map((entry) => (
+        {TABS.filter((entry) => {
+            if (entry.id === 'reset') return user.role === 'super_admin';
+            if (user.role === 'super_admin') return true;
+            return entry.id === 'invites';
+          }).map((entry) => (
           <button
             key={entry.id}
             type="button"
@@ -1200,20 +1206,24 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
             Создать 5 кодов на 7 дней
           </button>
 
-          <ul className="admin-list">
+          <div className="invite-grid">
             {invites?.map((invite) => (
-              <li key={invite.code} className="admin-row">
-                <span className="admin-row-main">
-                  <span className="admin-code">{invite.code}</span>
-                  <span className="admin-meta">
-                    {invite.usedAt ? `использован ${formatDate(invite.usedAt)}` : 'свободен'}
-                    {invite.expiresAt ? ` · до ${formatDate(invite.expiresAt)}` : ''}
-                  </span>
-                </span>
-              </li>
+              <div key={invite.code} className="invite-item">
+                {invite.usedAt ? (
+                  <div className="invite-card is-used">
+                    <span className="invite-code">{invite.code}</span>
+                    <span className="invite-hint">использован {formatDate(invite.usedAt)}</span>
+                  </div>
+                ) : (
+                  <InviteQr code={invite.code} />
+                )}
+                {invite.expiresAt && (
+                  <span className="invite-meta">до {formatDate(invite.expiresAt)}</span>
+                )}
+              </div>
             ))}
-            {invites?.length === 0 && <li className="muted small">Кодов пока нет.</li>}
-          </ul>
+            {invites?.length === 0 && <p className="muted small">Кодов пока нет.</p>}
+          </div>
         </>
       )}
 
