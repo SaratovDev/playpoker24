@@ -345,6 +345,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         nickname: users.nickname,
         role: users.role,
         status: users.status,
+        verificationStatus: users.verificationStatus,
         createdAt: users.createdAt,
         balance: wallets.balance,
       })
@@ -378,6 +379,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         nickname: row.nickname,
         role: row.role,
         status: row.status,
+        verificationStatus: row.verificationStatus,
         createdAt: row.createdAt,
         balance: row.balance ?? 0,
         seated: seated.has(row.id),
@@ -793,6 +795,38 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const db = await getDb();
     await setStartBalance(db, body.amount);
     return { ok: true, amount: body.amount };
+  });
+
+  /** Верификация аккаунта: синяя галочка в профиле. Только супер-админ. */
+  app.patch('/api/admin/users/:userId/verification', { preHandler: requireSuperAdmin }, async (request) => {
+    const params = parseBody(z.object({ userId: UserId }), request.params);
+    const body = parseBody(
+      z.object({ status: z.enum(['verified', 'unverified']) }),
+      request.body,
+    );
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    await db
+      .update(users)
+      .set({
+        verificationStatus: body.status,
+        verifiedBy: body.status === 'verified' ? user.id : null,
+        verifiedAt: body.status === 'verified' ? new Date() : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, params.userId));
+
+    await writeAudit(db, {
+      actorId: user.id,
+      action: 'user.verify',
+      targetType: 'user',
+      targetId: params.userId,
+      payload: { status: body.status },
+      ip: request.ip,
+    });
+
+    return { userId: params.userId, status: body.status };
   });
 
   /** Удалить профиль игрока: только супер-админ, себя и супер-админов нельзя. */

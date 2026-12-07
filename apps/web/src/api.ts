@@ -269,6 +269,8 @@ export interface PublicProfile {
   nickname: string;
   role: Role;
   status: string;
+  /** unverified | verified | rejected — синяя галочка в профиле. */
+  verificationStatus: string;
   age: number | null;
   about: string | null;
   bannerColor: string;
@@ -292,6 +294,8 @@ export interface AdminPlayerRow {
   id: string;
   nickname: string;
   role: Role;
+  /** unverified | verified | rejected */
+  verificationStatus: string;
   /** active | blocked */
   status: string;
   createdAt: string;
@@ -947,6 +951,12 @@ export const api = {
     request<{ removed: number; refunded: number }>('/api/admin/tables/clear', {
       method: 'POST',
       body: JSON.stringify({ tableId }),
+    }),
+
+  setVerification: (userId: string, status: 'verified' | 'unverified') =>
+    request<{ userId: string; status: string }>(`/api/admin/users/${userId}/verification`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
     }),
 
   deletePlayer: (userId: string) =>

@@ -132,6 +132,14 @@ export function ProfileScreen({
             onClick={() => onOpenPublic(user.nickname)}
           >
             {user.nickname}
+            {(profile?.verificationStatus ?? user.verificationStatus) === 'verified' && (
+              <span className="verified-badge" title="Аккаунт подтверждён">
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="currentColor" />
+                  <path d="M7 12.4l3.2 3.2L17 8.8" fill="none" stroke="#000" strokeWidth="2.4" />
+                </svg>
+              </span>
+            )}
           </button>
           <span className="profile-wall-role">
             {(profile?.role ?? user.role) === 'dealer' && (

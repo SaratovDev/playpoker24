@@ -346,6 +346,29 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
     [search, loadPlayers],
   );
 
+  /** Синяя галочка: подтверждение аккаунта супер-админом. */
+  const toggleVerification = useCallback(
+    async (player: AdminPlayerRow): Promise<void> => {
+      setBusy(true);
+      setError(null);
+      try {
+        const next = player.verificationStatus === 'verified' ? 'unverified' : 'verified';
+        await api.setVerification(player.id, next);
+        await loadPlayers(search);
+        setNotice(
+          next === 'verified'
+            ? `Верифицирован: ${player.nickname}`
+            : `Верификация снята: ${player.nickname}`,
+        );
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Не удалось изменить верификацию');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [search, loadPlayers],
+  );
+
   /** Удаление профиля: необратимо, поэтому просим ник для подтверждения. */
   const removePlayer = useCallback(
     async (player: AdminPlayerRow): Promise<void> => {
@@ -1167,10 +1190,25 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
                   <span className="admin-name">{player.nickname}</span>
                   <span className="admin-meta">
                     {player.role} · {player.tickets} бил. ·{' '}
+                    {player.verificationStatus === 'verified' ? '✓ верифицирован' : 'без верификации'} ·{' '}
                     {player.status === 'blocked' ? 'заблокирован' : player.seated ? 'за столом' : 'в лобби'}
                   </span>
                 </span>
                 <span className="admin-balance">{formatChips(player.balance)}</span>
+                {user.role === 'super_admin' && (
+                  <button
+                    type="button"
+                    className={
+                      player.verificationStatus === 'verified'
+                        ? 'admin-action is-verified'
+                        : 'admin-action'
+                    }
+                    onClick={() => void toggleVerification(player)}
+                    disabled={busy}
+                  >
+                    {player.verificationStatus === 'verified' ? '✓ Верифицирован' : 'Верифицировать'}
+                  </button>
+                )}
                 {user.role === 'super_admin' && (
                   <button
                     type="button"
