@@ -1,12 +1,12 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { config } from '../config';
 import { getDb, type Db } from '../db/client';
-import { authSessions, invites, users, wallets } from '../db/schema';
+import { authSessions, invites, ledgerEntries, users, wallets } from '../db/schema';
 import { badRequest, forbidden, tooManyRequests, unauthorized } from '../lib/errors';
 import { fakeVerify, hashPassword, verifyPassword } from '../lib/password';
 import { createSessionToken, hashToken } from '../lib/tokens';
 import { writeAudit } from './audit';
-import { getRegistrationMode } from './settings';
+import { getRegistrationMode, getStartBalance } from './settings';
 
 /** Версия согласия на обработку персональных данных. Меняется вместе с текстом. */
 export const CONSENT_VERSION = '2026-12-02';
@@ -133,6 +133,22 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
     if (!user) throw new Error('не удалось создать пользователя');
 
     await tx.insert(wallets).values({ userId: user.id, balance: 0 });
+
+    // Стартовый баланс: если владелец клуба его задал, новичок сразу может сесть.
+    const startBalance = await getStartBalance(tx);
+    if (startBalance > 0) {
+      await tx
+        .update(wallets)
+        .set({ balance: startBalance, updatedAt: now })
+        .where(eq(wallets.userId, user.id));
+      await tx.insert(ledgerEntries).values({
+        userId: user.id,
+        delta: startBalance,
+        balanceAfter: startBalance,
+        reason: 'admin_adjustment',
+        note: 'стартовый баланс новичка',
+      });
+    }
 
     if (inviteId) {
       await tx

@@ -991,6 +991,14 @@ export const api = {
   /** Витрина магазина: товары, цены и баланс билетов. */
   getShop: () => request<ShopView>('/api/shop'),
 
+  getStartBalance: () => request<{ amount: number }>('/api/admin/settings/start-balance'),
+
+  setStartBalance: (amount: number) =>
+    request<{ ok: boolean; amount: number }>('/api/admin/settings/start-balance', {
+      method: 'POST',
+      body: JSON.stringify({ amount }),
+    }),
+
   setShopMode: (mode: 'soon' | 'live') =>
     request<{ ok: boolean; mode: string }>('/api/admin/shop/mode', {
       method: 'POST',

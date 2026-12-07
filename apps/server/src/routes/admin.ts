@@ -5,7 +5,7 @@ import { auditLog, handPlayers, hands, ledgerEntries, pokerTables, rakeEntries, 
 import { getDb } from '../db/client';
 import { getAuth, requireAdmin, requireSuperAdmin } from '../http/auth';
 import { badRequest } from '../lib/errors';
-import { setShopMode } from '../services/settings';
+import { getStartBalance, setShopMode, setStartBalance } from '../services/settings';
 import {
   RESET_CONFIRM,
   resetAchievements,
@@ -776,6 +776,22 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const db = await getDb();
     await setShopMode(db, body.mode);
     return { ok: true, mode: body.mode };
+  });
+
+  /** Стартовый баланс новичков: выдача при регистрации. */
+  app.get('/api/admin/settings/start-balance', { preHandler: requireSuperAdmin }, async () => {
+    const db = await getDb();
+    return { amount: await getStartBalance(db) };
+  });
+
+  app.post('/api/admin/settings/start-balance', { preHandler: requireSuperAdmin }, async (request) => {
+    const body = parseBody(
+      z.object({ amount: z.coerce.number().int().min(0).max(1_000_000) }),
+      request.body,
+    );
+    const db = await getDb();
+    await setStartBalance(db, body.amount);
+    return { ok: true, amount: body.amount };
   });
 
   app.get('/api/admin/backups', { preHandler: requireSuperAdmin }, async () => {

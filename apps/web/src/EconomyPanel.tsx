@@ -124,8 +124,14 @@ export function EconomyPanel({ report }: { report: AdminReport | null }): React.
   const [shopMode, setShopMode] = useState<'soon' | 'live' | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [startBalance, setStartBalanceState] = useState('0');
 
   useEffect(() => {
+    void api
+      .getStartBalance()
+      .then((row) => setStartBalanceState(String(row.amount)))
+      .catch(() => undefined);
+
     void api
       .getShop()
       .then((shop) => setShopMode(shop.mode))
@@ -169,6 +175,42 @@ export function EconomyPanel({ report }: { report: AdminReport | null }): React.
           {shopMode === 'live' ? 'открыт, покупки работают' : '«скоро», покупки закрыты'}.
           {notice ? ` ${notice}` : ''}
         </p>
+      </section>
+
+      <section className="ultra-card">
+        <div className="card-head">
+          <h3 className="card-title">Стартовый баланс</h3>
+        </div>
+        <p className="admin-meta">
+          Сколько фишек получает новичок при регистрации. Ноль — не выдаём.
+        </p>
+        <div className="field-row" style={{ marginTop: 10 }}>
+          <input
+            className="input"
+            inputMode="numeric"
+            value={startBalance}
+            onChange={(event) => setStartBalanceState(event.target.value.replace(/\D/g, ''))}
+          />
+          <button
+            type="button"
+            className="admin-action"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const amount = Number(startBalance) || 0;
+                await api.setStartBalance(amount);
+                setNotice(`Стартовый баланс: ${amount}`);
+              } catch (cause) {
+                setNotice(cause instanceof Error ? cause.message : 'Не удалось сохранить');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Сохранить
+          </button>
+        </div>
       </section>
 
       <section className="ultra-card">
