@@ -1,107 +1,38 @@
 import { useEffect, useRef } from 'react';
 import type { TableStatePayload } from './api';
+import { diffSounds, snapshotOf, type SoundSnapshot } from './sound-events';
 import { playSound } from './sound';
 
 /**
  * Звуковое сопровождение стола.
  *
- * Сервер присылает только состояние, без списка действий, поэтому события
- * выводим из разницы состояний: банк вырос — ставка, карт стало больше —
- * раздача, ход перешёл — ваш ход и так далее. Это дешево и не требует
- * менять протокол.
+ * Действия берём из `seat.lastAction` — сервер уже отдаёт последнее действие
+ * игрока в руке. Главное правило: **одно обновление — один звук**, иначе
+ * карта и собранная ставка звучат одновременно и получается каша.
  */
+
 export function useTableSounds(params: {
   state: TableStatePayload | null;
   userId: string;
 }): void {
   const { state, userId } = params;
-
-  const previous = useRef<{
-    handId: string | null;
-    pot: number;
-    boardCards: number;
-    folded: number;
-    stacks: Record<string, number>;
-    actor: string | null;
-    inHand: boolean;
-    handWinner: boolean;
-    lastHandId: string | null;
-  } | null>(null);
+  const previous = useRef<SoundSnapshot | null>(null);
 
   useEffect(() => {
     if (!state) return;
 
-    const view = state.view;
-    const handId = view.inHand ? (state.lastHand?.handId ?? null) : null;
-    const boardCards =
-      (view.board.flop?.length ?? 0) + (view.board.turn ? 1 : 0) + (view.board.river ? 1 : 0);
-    const folded = view.seats.filter((seat) => seat.isFolded).length;
-    const stacks: Record<string, number> = {};
-    for (const seat of view.seats) {
-      if (seat.userId) stacks[seat.userId] = seat.stack;
-    }
-
-    const lastHand = state.lastHand;
-    const handWinner = Boolean(lastHand?.winners?.some((winner) => winner.userId === userId));
-    const finishedId = !view.inHand && lastHand ? lastHand.handId : null;
-
     const before = previous.current;
-    previous.current = {
-      handId,
-      pot: view.potTotal,
-      boardCards,
-      folded,
-      stacks,
-      actor: view.actor,
-      inHand: view.inHand,
-      handWinner,
-      lastHandId: finishedId,
-    };
-
+    previous.current = snapshotOf(state);
     if (!before) return;
 
-    // Новая раздача началась.
-    if (view.inHand && before.handId !== handId && handId) {
-      playSound('card-deal');
+    const sound = diffSounds(before, state, userId);
+
+    // Отладка: localStorage 'club.sound.debug' = '1'.
+    if (window.localStorage.getItem('club.sound.debug') === '1') {
+      console.log('[sound]', sound ?? '—');
     }
 
-    // Открылись общие карты.
-    if (view.inHand && boardCards > before.boardCards) {
-      playSound('card-deal');
-    }
-
-    // Ставки: банк вырос.
-    if (view.inHand && view.potTotal > before.pot) {
-      const growth = view.potTotal - before.pot;
-      playSound(growth >= view.table.bigBlind * 3 ? 'raise' : 'chip-bet');
-    }
-
-    // Кто-то сбросил карты.
-    if (view.inHand && folded > before.folded) {
-      playSound('fold');
-    }
-
-    // Олл-ин: у кого-то стек обнулился в раздаче.
-    if (view.inHand) {
-      for (const [playerId, stack] of Object.entries(stacks)) {
-        const was = before.stacks[playerId] ?? 0;
-        if (was > 0 && stack === 0) {
-          playSound('all-in');
-          break;
-        }
-      }
-    }
-
-    // Ход перешёл к нам.
-    if (view.inHand && view.actor === userId && before.actor !== userId) {
-      playSound('your-turn');
-    }
-
-    // Раздача закончилась: победа или поражение.
-    if (finishedId && before.lastHandId !== finishedId) {
-      playSound(handWinner ? 'win-hand' : 'lose-hand');
-      if (handWinner) playSound('chip-collect');
-    }
+    if (sound) playSound(sound);
   }, [state, userId]);
 }
 

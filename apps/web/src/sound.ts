@@ -1,3 +1,7 @@
+import type { SoundName } from './sound-events';
+
+export type { SoundName };
+
 /**
  * Звук клуба.
  *
@@ -10,26 +14,6 @@
  * «разблокируется» на первом pointerdown/keydown.
  */
 
-export type SoundName =
-  | 'card-deal'
-  | 'chip-bet'
-  | 'chip-collect'
-  | 'check'
-  | 'fold'
-  | 'win-hand'
-  | 'lose-hand'
-  | 'your-turn'
-  | 'timer-tick'
-  | 'achievement'
-  | 'all-in'
-  | 'raise'
-  | 'join-table'
-  | 'leave-table'
-  | 'ui-click'
-  | 'rebuy'
-  | 'message';
-
-/** Файлы, которые сейчас есть в public/sounds. */
 const FILES: Partial<Record<SoundName, string>> = {
   'card-deal': '/sounds/card-deal.mp3',
   'chip-bet': '/sounds/chip-bet.mp3',
@@ -60,7 +44,9 @@ let context: AudioContext | null = null;
 let unlocked = false;
 
 const cache = new Map<SoundName, HTMLAudioElement>();
-const lastPlayed = new Map<SoundName, number>();
+/** Звук, который играет прямо сейчас: новый его глушит, чтобы не было каши. */
+let activeAudio: HTMLAudioElement | null = null;
+const lastPlayed = new Map<SoundName | '__any', number>();
 
 function readSettings(): void {
   try {
@@ -270,10 +256,21 @@ export function playSound(name: SoundName): void {
   if (typeof document !== 'undefined' && document.hidden) return;
 
   const now = Date.now();
+
+  // Два звука одновременно — это шум. Любой новый звук отменяет предыдущий.
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio = null;
+  }
+
   const previous = lastPlayed.get(name) ?? 0;
-  // Защита от дроби: одно и то же событие не чаще 45 мс.
-  if (now - previous < 45) return;
+  // Глобальная пауза между звуками: события не должны слипаться.
+  const lastAny = lastPlayed.get('__any');
+  if (lastAny && now - lastAny < 90) return;
+  if (now - previous < 120) return;
+
   lastPlayed.set(name, now);
+  lastPlayed.set('__any', now);
 
   unlockSound();
 
@@ -292,6 +289,7 @@ export function playSound(name: SoundName): void {
   }
 
   audio.volume = volume * (GAIN[name] ?? 1);
+  activeAudio = audio;
   try {
     // У недогруженного файла currentTime бросает ошибку — это не повод молчать.
     audio.currentTime = 0;
