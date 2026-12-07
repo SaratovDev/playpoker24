@@ -174,11 +174,10 @@ export function ProfileScreen({
         </p>
       )}
 
-      {/* О себе — сразу под стенкой; на своей странице блок виден всегда. */}
-      {!editing && (
-        <section className="brutal-block profile-about-block">
-          <div className="brutal-block-head">
-            <h3 className="brutal-block-sub">О себе</h3>
+      <section className="brutal-block profile-about-block">
+        <div className="brutal-block-head">
+          <h3 className="brutal-block-sub">О себе</h3>
+          {!editing && (
             <button type="button" className="brutal-link edit-link" onClick={() => setEditing(true)}>
               <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
                 <path
@@ -190,12 +189,82 @@ export function ProfileScreen({
               </svg>
               Редактировать
             </button>
+          )}
+        </div>
+
+        {editing ? (
+          <div className="profile-edit">
+            {(profile?.nicknameCredits ?? 0) > 0 && (
+              <label className="brutal-field">
+                <span>Новый ник (куплена смена: {profile?.nicknameCredits})</span>
+                <input
+                  className="brutal-input"
+                  placeholder="оставьте пустым, чтобы не менять"
+                  value={newNickname}
+                  onChange={(event) => setNewNickname(event.target.value)}
+                />
+              </label>
+            )}
+
+            <label className="brutal-field">
+              <span>Возраст</span>
+              <input
+                className="brutal-input"
+                inputMode="numeric"
+                placeholder="необязательно"
+                value={age}
+                onChange={(event) => setAge(event.target.value)}
+              />
+            </label>
+            <label className="brutal-field">
+              <span>Описание профиля</span>
+              <textarea
+                className="brutal-input profile-about"
+                rows={4}
+                maxLength={400}
+                placeholder="Пара слов о себе"
+                value={about}
+                onChange={(event) => setAbout(event.target.value)}
+              />
+            </label>
+            <div className="brutal-field">
+              <span>Стенка профиля</span>
+              <div className="banner-picker">
+                {availableBanners(profile?.bannerUnlocks).map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={banner === item.key ? 'banner-swatch is-active' : 'banner-swatch'}
+                    style={{ background: item.color }}
+                    aria-label={item.label}
+                    title={item.label}
+                    onClick={() => void pickBanner(item.key)}
+                  />
+                ))}
+              </div>
+              <span className="brutal-hint">уникальные стенки — в магазине</span>
+            </div>
+
+            <div className="profile-edit-actions">
+              <button
+                type="button"
+                className="brutal-button is-primary"
+                disabled={busy}
+                onClick={() => void save()}
+              >
+                Сохранить
+              </button>
+              <button type="button" className="brutal-button" onClick={() => setEditing(false)}>
+                Отмена
+              </button>
+            </div>
           </div>
+        ) : (
           <p className="brutal-text">
             {hasAbout ? profile?.about : 'Не заполнено. Добавьте пару слов о себе.'}
           </p>
-        </section>
-      )}
+        )}
+      </section>
 
       <section className="brutal-block">
         <div className="brutal-block-head">
@@ -278,77 +347,6 @@ export function ProfileScreen({
         
       </div>
 
-      {editing && (
-        <section className="brutal-block">
-          <h3 className="brutal-block-sub">Редактировать профиль</h3>
-          <div className="profile-edit">
-            {(profile?.nicknameCredits ?? 0) > 0 && (
-              <label className="brutal-field">
-                <span>Новый ник (куплена смена: {profile?.nicknameCredits})</span>
-                <input
-                  className="brutal-input"
-                  placeholder="оставьте пустым, чтобы не менять"
-                  value={newNickname}
-                  onChange={(event) => setNewNickname(event.target.value)}
-                />
-              </label>
-            )}
-
-            <label className="brutal-field">
-              <span>Возраст</span>
-              <input
-                className="brutal-input"
-                inputMode="numeric"
-                placeholder="необязательно"
-                value={age}
-                onChange={(event) => setAge(event.target.value)}
-              />
-            </label>
-            <label className="brutal-field">
-              <span>О себе</span>
-              <textarea
-                className="brutal-input profile-about"
-                rows={4}
-                maxLength={400}
-                placeholder="Пара слов о себе"
-                value={about}
-                onChange={(event) => setAbout(event.target.value)}
-              />
-            </label>
-            <div className="brutal-field">
-              <span>Стенка профиля</span>
-              <div className="banner-picker">
-                {availableBanners(profile?.bannerUnlocks).map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={banner === item.key ? 'banner-swatch is-active' : 'banner-swatch'}
-                    style={{ background: item.color }}
-                    aria-label={item.label}
-                    title={item.label}
-                    onClick={() => void pickBanner(item.key)}
-                  />
-                ))}
-              </div>
-              <span className="brutal-hint">уникальные стенки — в магазине</span>
-            </div>
-
-            <div className="profile-edit-actions">
-              <button
-                type="button"
-                className="brutal-button is-primary"
-                disabled={busy}
-                onClick={() => void save()}
-              >
-                Сохранить
-              </button>
-              <button type="button" className="brutal-button" onClick={() => setEditing(false)}>
-                Отмена
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
 
       
 
