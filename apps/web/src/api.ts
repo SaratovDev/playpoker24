@@ -955,7 +955,7 @@ export const api = {
       body: JSON.stringify({ userId, amount, note }),
     }),
 
-  setUserRole: (userId: string, role: 'player' | 'dealer' | 'admin') =>
+  setUserRole: (userId: string, role: 'player' | 'dealer' | 'admin' | 'super_admin') =>
     request<{ userId: string; role: string }>(`/api/admin/users/${userId}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ role }),

@@ -185,13 +185,22 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
 
   /** Выдать или снять роль дилера: статус и иконка, без прав и без фишек. */
   const setDealerRole = useCallback(
-    async (userId: string, role: 'player' | 'dealer'): Promise<void> => {
+    async (
+      userId: string,
+      role: 'player' | 'dealer' | 'admin' | 'super_admin',
+    ): Promise<void> => {
       setBusy(true);
       setError(null);
       try {
         await api.setUserRole(userId, role);
         await loadPlayers(search);
-        setNotice(role === 'dealer' ? 'Роль дилера выдана' : 'Роль дилера снята');
+        const labels: Record<string, string> = {
+          player: 'Игрок',
+          dealer: 'Дилер',
+          admin: 'Админ',
+          super_admin: 'Супер-админ',
+        };
+        setNotice(`Роль обновлена: ${labels[role] ?? role}`);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Не удалось сменить роль');
       } finally {
@@ -1153,25 +1162,17 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
                     {player.status === 'blocked' ? 'Разблок' : 'Блок'}
                   </button>
                 )}
-                {user.role === 'super_admin' && player.role === 'player' && (
-                  <button
-                    type="button"
-                    className="admin-action"
-                    onClick={() => void setDealerRole(player.id, 'dealer')}
-                    disabled={busy}
+                {user.role === 'super_admin' && player.id !== user.id && (
+                  <select
+                    className="admin-role-select"
+                    value={player.role}
+                    onChange={(event) => void setDealerRole(player.id, event.target.value as 'player' | 'dealer' | 'admin' | 'super_admin')}
                   >
-                    Дилер
-                  </button>
-                )}
-                {user.role === 'super_admin' && player.role === 'dealer' && (
-                  <button
-                    type="button"
-                    className="admin-action"
-                    onClick={() => void setDealerRole(player.id, 'player')}
-                    disabled={busy}
-                  >
-                    Снять
-                  </button>
+                    <option value="player">Игрок</option>
+                    <option value="dealer">Дилер</option>
+                    <option value="admin">Админ</option>
+                    <option value="super_admin">Супер-админ</option>
+                  </select>
                 )}
                 <button
                   type="button"

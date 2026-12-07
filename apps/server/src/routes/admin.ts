@@ -500,7 +500,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   /** Смена роли игрока. Только супер-админ. */
   app.patch('/api/admin/users/:userId/role', { preHandler: requireSuperAdmin }, async (request) => {
     const params = parseBody(z.object({ userId: UserId }), request.params);
-    const body = parseBody(z.object({ role: z.enum(['player', 'dealer', 'admin']) }), request.body);
+    const body = parseBody(z.object({ role: z.enum(['player', 'dealer', 'admin', 'super_admin']) }), request.body);
     const { user } = getAuth(request);
     const db = await getDb();
 
