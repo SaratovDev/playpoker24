@@ -580,6 +580,42 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
             </article>
           </section>
 
+          <section className="admin-economy">
+            <h3 className="card-title">Экономика клуба</h3>
+            <div className="kpi-grid admin-kpi">
+              <article className="ultra-card kpi">
+                <span className="stat-label">На кошельках</span>
+                <span className="stat-value">
+                  {report ? formatChips(report.economy.wallets) : '—'}
+                </span>
+              </article>
+              <article className="ultra-card kpi">
+                <span className="stat-label">На столах</span>
+                <span className="stat-value">
+                  {report ? formatChips(report.economy.onTables) : '—'}
+                </span>
+              </article>
+              <article className="ultra-card kpi">
+                <span className="stat-label">Всего в системе</span>
+                <span className="stat-value">
+                  {report ? formatChips(report.economy.total) : '—'}
+                </span>
+              </article>
+              <article className="ultra-card kpi">
+                <span className="stat-label">Билеты</span>
+                <span className="stat-value">
+                  {report ? formatChips(report.economy.tickets) : '—'}
+                </span>
+              </article>
+            </div>
+            {report && report.economy.ledger !== report.economy.wallets && (
+              <p className="admin-economy-warning">
+                Журнал проводок расходится с кошельками: {formatChips(report.economy.ledger)}{' '}
+                против {formatChips(report.economy.wallets)}. Запустите сверку кошельков.
+              </p>
+            )}
+          </section>
+
           <p className="rake-alltime">
             Всего рейка за всё время: <b>{allTimeRake === null ? '…' : formatChips(allTimeRake)}</b>
           </p>

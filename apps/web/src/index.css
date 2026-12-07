@@ -8803,3 +8803,24 @@ body {
     text-align: center;
   }
 }
+
+/* ��������� ����� �� ������ �������. */
+.admin-economy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 18px;
+  padding: 14px;
+  border: 2px solid var(--brutal-line);
+  background: #080808;
+}
+
+.admin-economy-warning {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--brutal-red);
+  background: rgba(255, 0, 0, 0.08);
+  font-size: 11px;
+  line-height: 1.4;
+  color: #ffb3b3;
+}

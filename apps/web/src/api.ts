@@ -314,10 +314,24 @@ export interface AdminReportRow {
   rake: number;
 }
 
+export interface AdminEconomy {
+  /** Фишки на кошельках игроков. */
+  wallets: number;
+  /** Фишки на столах в стеках. */
+  onTables: number;
+  /** Всего выпущено. */
+  total: number;
+  /** Контрольная сумма журнала проводок. */
+  ledger: number;
+  /** Билеты активности. */
+  tickets: number;
+}
+
 export interface AdminReport {
   days: number;
   daily: AdminReportRow[];
   totals: { hands: number; pot: number; rake: number; players: number };
+  economy: AdminEconomy;
 }
 
 export interface InviteRow {

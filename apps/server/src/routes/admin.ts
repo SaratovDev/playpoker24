@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
-import { auditLog, handPlayers, hands, pokerTables, rakeEntries, tableSeats, ticketEntries, users, wallets } from '../db/schema';
+import { auditLog, handPlayers, hands, ledgerEntries, pokerTables, rakeEntries, tableSeats, ticketEntries, users, wallets } from '../db/schema';
 import { getDb } from '../db/client';
 import { getAuth, requireAdmin, requireSuperAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
@@ -270,6 +270,25 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       .innerJoin(hands, eq(handPlayers.handId, hands.id))
       .where(gte(hands.startedAt, since));
 
+    // Экономика клуба: сколько фишек лежит на кошельках, сколько стоит на
+    // столах и сколько всего выпущено. Журнал проводок — контрольная сумма.
+    const [walletSum] = await db
+      .select({ total: sql<number>`coalesce(sum(${wallets.balance}), 0)::int` })
+      .from(wallets);
+    const [seatSum] = await db
+      .select({ total: sql<number>`coalesce(sum(${tableSeats.stack}), 0)::int` })
+      .from(tableSeats)
+      .where(eq(tableSeats.status, 'occupied'));
+    const [ticketSum] = await db
+      .select({ total: sql<number>`coalesce(sum(${ticketEntries.amount}), 0)::int` })
+      .from(ticketEntries);
+    const [ledgerSum] = await db
+      .select({ total: sql<number>`coalesce(sum(${ledgerEntries.delta}), 0)::int` })
+      .from(ledgerEntries);
+
+    const onWallets = Number(walletSum?.total ?? 0);
+    const onTables = Number(seatSum?.total ?? 0);
+
     return {
       days: query.days,
       daily,
@@ -278,6 +297,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         pot: totals?.pot ?? 0,
         rake: totals?.rake ?? 0,
         players: players?.active ?? 0,
+      },
+      economy: {
+        /** Лежит на кошельках игроков. */
+        wallets: onWallets,
+        /** Стоит на столах в виде стеков. */
+        onTables,
+        /** Всего выпущено: кошельки + столы. */
+        total: onWallets + onTables,
+        /** Контрольная сумма журнала проводок. */
+        ledger: Number(ledgerSum?.total ?? 0),
+        /** Билеты активности. */
+        tickets: Number(ticketSum?.total ?? 0),
       },
     };
   });

@@ -611,3 +611,10 @@ check, fold, raise, all-in), остальные звучат синтезом; �
 Синтез разрешён только для `timer-tick`, `achievement`, `chip-collect`, `rebuy`;
 победа/проигрыш — только файлом и тише (0.45/0.5). Добавлен `test:sounds`
 (6 проверок) в общий прогон — 72 проверки всего.
+**Экономика клуба в админке.** В `GET /api/admin/report` появился блок `economy`:
+`wallets` (сумма `wallets.balance`), `onTables` (сумма `table_seats.stack` где
+occupied), `total` = кошельки + столы, `ledger` (сумма `ledger_entries.delta` —
+контрольная сумма), `tickets` (сумма `ticket_entries.amount`). На обзоре админки
+блок «Экономика клуба» с четырьмя KPI; если `ledger !== wallets`, показывается
+красное предупреждение «журнал расходится с кошельками». Схема не менялась —
+это только агрегаты.
