@@ -1,4 +1,5 @@
-import type { AdminReport } from './api';
+import { useEffect, useState } from 'react';
+import { api, type AdminReport } from './api';
 import { formatChips } from './format';
 
 /**
@@ -120,12 +121,56 @@ const REASON_LABEL: Record<string, string> = {
 };
 
 export function EconomyPanel({ report }: { report: AdminReport | null }): React.JSX.Element {
+  const [shopMode, setShopMode] = useState<'soon' | 'live' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    void api
+      .getShop()
+      .then((shop) => setShopMode(shop.mode))
+      .catch(() => setShopMode(null));
+  }, []);
+
+  const toggleShop = async (): Promise<void> => {
+    const next = shopMode === 'live' ? 'soon' : 'live';
+    setBusy(true);
+    setNotice(null);
+    try {
+      await api.setShopMode(next);
+      setShopMode(next);
+      setNotice(next === 'live' ? 'Магазин открыт' : 'Магазин переведён в режим «скоро»');
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'Не удалось переключить магазин');
+    } finally {
+      setBusy(false);
+    }
+  };
   if (!report) {
     return <p className="brutal-text is-dim">Загружаю экономику…</p>;
   }
 
   return (
     <div className="economy-panel">
+      <section className="ultra-card">
+        <div className="card-head">
+          <h3 className="card-title">Магазин</h3>
+          <button
+            type="button"
+            className="admin-action"
+            disabled={busy}
+            onClick={() => void toggleShop()}
+          >
+            {shopMode === 'live' ? 'Закрыть магазин' : 'Открыть магазин'}
+          </button>
+        </div>
+        <p className="admin-meta">
+          Сейчас:{' '}
+          {shopMode === 'live' ? 'открыт, покупки работают' : '«скоро», покупки закрыты'}.
+          {notice ? ` ${notice}` : ''}
+        </p>
+      </section>
+
       <section className="ultra-card">
         <div className="card-head">
           <h3 className="card-title">Фишки по дням</h3>

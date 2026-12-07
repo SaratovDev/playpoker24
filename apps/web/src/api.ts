@@ -141,6 +141,8 @@ export interface ShopItem {
 }
 
 export interface ShopView {
+  /** Витрина открыта или ещё «скоро». */
+  mode: 'soon' | 'live';
   balance: number;
   chips: number;
   items: ShopItem[];
@@ -988,6 +990,12 @@ export const api = {
     }),
   /** Витрина магазина: товары, цены и баланс билетов. */
   getShop: () => request<ShopView>('/api/shop'),
+
+  setShopMode: (mode: 'soon' | 'live') =>
+    request<{ ok: boolean; mode: string }>('/api/admin/shop/mode', {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    }),
 
   /** Покупка: цена проверяется на сервере. */
   buyShopItem: (itemId: string) =>

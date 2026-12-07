@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { shopItems, shopPurchases, users } from '../db/schema';
 import { getTicketBalance, spendTickets } from './tickets';
+import { getShopMode } from './settings';
 import { credit, debit, getWallet } from './wallet';
 
 /** Сколько дней считаем «неделей» для лимитов магазина. */
@@ -34,6 +35,8 @@ export interface ShopItemView {
 }
 
 export interface ShopView {
+  /** Витрина открыта для покупок или ещё «скоро». */
+  mode: 'soon' | 'live';
   /** Баланс билетов — главная валюта магазина. */
   balance: number;
   /** Баланс фишек: нужен для товаров, которые продаются за деньги клуба. */
@@ -45,7 +48,8 @@ export interface ShopView {
 export async function getShop(db: Db, userId: string): Promise<ShopView> {
   const since = new Date(Date.now() - WEEK_DAYS * 24 * 60 * 60 * 1000);
 
-  const [balance, wallet, items, bought] = await Promise.all([
+  const [mode, balance, wallet, items, bought] = await Promise.all([
+    getShopMode(db),
     getTicketBalance(db, userId),
     getWallet(db, userId),
     db
@@ -63,6 +67,7 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
   const boughtMap = new Map(bought.map((row) => [row.itemId, Number(row.count)]));
 
   return {
+    mode,
     balance,
     chips: wallet.balance,
     items: items.map((item) => {
@@ -82,14 +87,17 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
         amount: item.amount,
         limitPerWeek: item.limitPerWeek,
         bought: taken,
-        available: !limitReached && have >= item.price,
-        reason: limitReached
-          ? 'Лимит на неделю исчерпан'
-          : have < item.price
-            ? currency === 'chips'
-              ? 'Недостаточно фишек'
-              : 'Недостаточно билетов'
-            : null,
+        available: mode === 'live' && !limitReached && have >= item.price,
+        reason:
+          mode !== 'live'
+            ? 'Магазин скоро откроется'
+            : limitReached
+              ? 'Лимит на неделю исчерпан'
+              : have < item.price
+                ? currency === 'chips'
+                  ? 'Недостаточно фишек'
+                  : 'Недостаточно билетов'
+                : null,
       };
     }),
   };
@@ -138,6 +146,15 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
         balance: await getTicketBalance(db, userId),
       };
     }
+  }
+
+  // Пока магазин в разработке, покупки закрыты — независимо от баланса.
+  if ((await getShopMode(db)) !== 'live') {
+    return {
+      ok: false,
+      error: 'Магазин ещё в разработке',
+      balance: await getTicketBalance(db, userId),
+    };
   }
 
   const currency = item.currency === 'chips' ? 'chips' : 'tickets';

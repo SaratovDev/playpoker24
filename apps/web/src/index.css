@@ -9092,3 +9092,219 @@ body {
   border-color: #fff;
   outline: none;
 }
+
+/* ==================== ������� �������� ==================== */
+
+.shop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.shop-wallet {
+  display: flex;
+  gap: 18px;
+}
+
+.shop-wallet-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.shop-wallet-label {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.shop-wallet-item strong {
+  font-family: var(--brutal-font);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ����� �������� � ����������. */
+.shop-soon {
+  position: relative;
+  margin: 4px 0 18px;
+  padding: 20px;
+  border: 2px solid #e9d3a0;
+  background: #080808;
+}
+
+.shop-soon-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid #e9d3a0;
+  color: #e9d3a0;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.shop-soon-title {
+  margin: 10px 0 6px;
+  font-family: var(--brutal-font);
+  font-size: clamp(20px, 4vw, 28px);
+  line-height: 1.05;
+  letter-spacing: -0.5px;
+  text-transform: uppercase;
+}
+
+.shop-soon-text {
+  margin: 0;
+  max-width: 560px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #bdbdbd;
+}
+
+/* ����� �������. */
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.shop-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--brutal-line);
+  background: #080808;
+  overflow: hidden;
+  transition: transform 180ms var(--ease-out), border-color 180ms ease;
+}
+
+.shop-item:hover {
+  transform: translateY(-3px);
+  border-color: #3a3a3a;
+}
+
+.shop-item-visual {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 132px;
+  color: #e9d3a0;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.02) 0 2px, transparent 2px 12px),
+    #0b0b0b;
+  border-bottom: 1px solid var(--brutal-line);
+}
+
+.shop-item.is-soon .shop-item-visual {
+  color: #8f8f8f;
+}
+
+.shop-item-ribbon {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 6px;
+  border: 1px solid #555;
+  color: #bbb;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.shop-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  flex: 1;
+}
+
+.shop-item-title {
+  margin: 0;
+  font-family: var(--brutal-font);
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.shop-item-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #999;
+  flex: 1;
+}
+
+.shop-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.shop-item-price {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--brutal-font);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-item-currency {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.shop-item-buy {
+  padding: 8px 12px;
+  border: 2px solid var(--brutal-line);
+  background: transparent;
+  color: #fff;
+  font-family: var(--brutal-font);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.shop-item-buy:disabled {
+  border-color: #333;
+  color: #666;
+  cursor: default;
+}
+
+.shop-item:not(.is-soon) .shop-item-buy:not(:disabled):hover {
+  border-color: var(--brutal-red);
+  color: var(--brutal-red);
+}
+
+.shop-item-reason {
+  margin: 0;
+  font-size: 9px;
+  color: var(--brutal-red);
+}
+
+.shop-item-limit {
+  margin: 0;
+  font-size: 9px;
+  color: var(--brutal-dim);
+}
+
+.shop-hint {
+  margin: 16px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--brutal-dim);
+}

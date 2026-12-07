@@ -5,6 +5,7 @@ import { auditLog, handPlayers, hands, ledgerEntries, pokerTables, rakeEntries, 
 import { getDb } from '../db/client';
 import { getAuth, requireAdmin, requireSuperAdmin } from '../http/auth';
 import { badRequest } from '../lib/errors';
+import { setShopMode } from '../services/settings';
 import {
   RESET_CONFIRM,
   resetAchievements,
@@ -767,6 +768,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const db = await getDb();
     const { user } = getAuth(request);
     return resetEverything(db, user.id);
+  });
+
+  /** Открыть или закрыть магазин: пока идёт разработка, режим «soon». */
+  app.post('/api/admin/shop/mode', { preHandler: requireSuperAdmin }, async (request) => {
+    const body = parseBody(z.object({ mode: z.enum(['soon', 'live']) }), request.body);
+    const db = await getDb();
+    await setShopMode(db, body.mode);
+    return { ok: true, mode: body.mode };
   });
 
   app.get('/api/admin/backups', { preHandler: requireSuperAdmin }, async () => {

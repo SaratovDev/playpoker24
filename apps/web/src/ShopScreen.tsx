@@ -1,28 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type PublicUser, type ShopItem, type ShopView } from './api';
-import { ShopSceneSvg } from './ShopSceneSvg';
+import { ShopIcon } from './ShopIcons';
 
 interface ShopScreenProps {
   user: PublicUser;
 }
 
-/** Сцена по умолчанию: если у товара не заданы параметры. */
-const DEFAULT_SCENE = {
-  face: ['CHECK', 'CHECK'] as [string, string],
-  back: 'Saratov',
-  rim: 'CHECK-CHECK POKER CLUB SARATOV',
-  engraving: 'POKER CLUB',
-  accent: '#e9d3a0',
-  velvet: '#3b0816',
-};
+/** Иконка по идентификатору товара: каталог живёт в базе, виджет — здесь. */
+function iconKey(item: ShopItem): string {
+  const byId: Record<string, string> = {
+    joke_gold_chip: 'gold_chip',
+    joke_dealer_hat: 'dealer_hat',
+    joke_mug: 'mug',
+    joke_flamingo: 'flamingo',
+    joke_cap: 'cap',
+    joke_sticker: 'sticker',
+    joke_title: 'title_joker',
+    banner_gold: 'banner',
+    trophy_blackberry: 'trophy',
+    nickname_change: 'nickname',
+  };
+  return byId[item.id] ?? 'sticker';
+}
 
 /**
  * Витрина магазина.
  *
- * Каждый товар — карточка с собственной 3D-сценой: параметры (надписи и цвета)
- * приходят из каталога, поэтому новый товар добавляется строкой в базе,
- * а не новым кодом. Покупка идёт с сервера: цена каталога — единственный
- * источник правды, клиент её только показывает.
+ * Сейчас магазин в разработке: товары показываются как витрина, покупка
+ * закрыта анонсом. Когда режим переключится в `live`, кнопки оживут без
+ * переписывания экрана.
  */
 export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
   const [shop, setShop] = useState<ShopView | null>(null);
@@ -32,8 +38,7 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
 
   const load = useCallback(async (): Promise<void> => {
     try {
-      const response = await api.getShop();
-      setShop(response);
+      setShop(await api.getShop());
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось загрузить магазин');
@@ -44,8 +49,10 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
     void load();
   }, [load]);
 
+  const soon = shop?.mode !== 'live';
+
   async function buy(item: ShopItem): Promise<void> {
-    if (busyId) return;
+    if (busyId || soon) return;
     setBusyId(item.id);
     setError(null);
     setNotice(null);
@@ -66,7 +73,7 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
       <header className="brutal-header shop-head">
         <div>
           <h1 className="brutal-title">Магазин</h1>
-          <p className="brutal-sub">Приколы за билеты и фишки</p>
+          <p className="brutal-sub">Клубные вещи за билеты</p>
         </div>
         <div className="shop-wallet">
           <span className="shop-wallet-item">
@@ -79,6 +86,17 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
           </span>
         </div>
       </header>
+
+      {soon && (
+        <section className="shop-soon" role="status">
+          <span className="shop-soon-badge">Скоро</span>
+          <h2 className="shop-soon-title">Магазин в разработке</h2>
+          <p className="shop-soon-text">
+            Скоро вы сможете им пользоваться: билеты уже копятся за раздачи,
+            а витрина готовится к открытию. Ниже — примеры того, что появится.
+          </p>
+        </section>
+      )}
 
       {error && (
         <p className="brutal-note is-error" role="alert">
@@ -93,42 +111,45 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
 
       <section className="shop-grid">
         {(shop?.items ?? []).map((item) => {
-          const scene = item.scene ?? DEFAULT_SCENE;
           const currencyLabel = item.currency === 'chips' ? 'фишек' : 'билетов';
+          const disabled = soon || !item.available || busyId !== null;
 
           return (
-            <article key={item.id} className="shop-card">
-              <div className="shop-card-scene">
-                <ShopSceneSvg
-                  face={scene.face}
-                  engraving={scene.engraving}
-                  accent={scene.accent}
-                  velvet={scene.velvet}
-                />
-                <span className="shop-card-price">
-                  {item.price}
-                  <span className="shop-card-currency">{currencyLabel}</span>
-                </span>
+            <article key={item.id} className={soon ? 'shop-item is-soon' : 'shop-item'}>
+              <div className="shop-item-visual">
+                <ShopIcon item={item} />
+                {soon && <span className="shop-item-ribbon">Скоро</span>}
               </div>
 
-              <div className="shop-card-body">
-                <h3 className="shop-card-title">{item.title}</h3>
-                <p className="shop-card-text">{item.description}</p>
+              <div className="shop-item-body">
+                <h3 className="shop-item-title">{item.title}</h3>
+                <p className="shop-item-text">{item.description}</p>
 
-                <div className="shop-card-foot">
+                <div className="shop-item-foot">
+                  <span className="shop-item-price">
+                    {item.price}
+                    <span className="shop-item-currency">{currencyLabel}</span>
+                  </span>
+
                   <button
                     type="button"
-                    className="brutal-button is-primary shop-card-buy"
-                    disabled={!item.available || busyId !== null}
+                    className="shop-item-buy"
+                    disabled={disabled}
                     onClick={() => void buy(item)}
                   >
-                    {busyId === item.id ? 'Покупаю…' : item.limitPerWeek && item.bought > 0 && !item.available ? 'Куплено' : 'Купить'}
+                    {soon
+                      ? 'Скоро'
+                      : busyId === item.id
+                        ? 'Покупаю…'
+                        : item.available
+                          ? 'Купить'
+                          : 'Недоступно'}
                   </button>
                 </div>
 
-                {item.reason && <p className="shop-card-reason">{item.reason}</p>}
-                {item.limitPerWeek !== null && (
-                  <p className="shop-card-limit">
+                {!soon && item.reason && <p className="shop-item-reason">{item.reason}</p>}
+                {!soon && item.limitPerWeek !== null && (
+                  <p className="shop-item-limit">
                     {item.bought}/{item.limitPerWeek} за неделю
                   </p>
                 )}
@@ -143,8 +164,8 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
       )}
 
       <p className="shop-hint">
-        {user.nickname}, билеты капают за каждые 50 раздач и за недельный рейтинг.
-        Фишки — это рубли, ими платим только за то, что не возвращает фишки обратно.
+        {user.nickname}, билеты начисляются за каждые 50 раздач и за недельный рейтинг.
+        Фишки — это рубли: ими платим только за то, что не возвращает фишки обратно.
       </p>
     </main>
   );
