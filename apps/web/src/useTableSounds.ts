@@ -97,17 +97,6 @@ export function useTableSounds(params: {
       playSound('your-turn');
     }
 
-    // Ход завершился без ставки — значит, чек.
-    if (
-      view.inHand &&
-      before.inHand &&
-      before.actor &&
-      view.actor !== before.actor &&
-      view.potTotal === before.pot
-    ) {
-      playSound('check');
-    }
-
     // Раздача закончилась: победа или поражение.
     if (finishedId && before.lastHandId !== finishedId) {
       playSound(handWinner ? 'win-hand' : 'lose-hand');

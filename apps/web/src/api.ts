@@ -617,6 +617,8 @@ export interface ClientTableView {
   rebuy: { secondsLeft: number; minBuyin: number; maxBuyin: number } | null;
   /** Стол ждёт чьего-то решения о докупке. */
   waitingForRebuy: boolean;
+  /** Стек, с которым игрок вышел по таймауту: подсказка для возврата. */
+  timeoutReturn: number | null;
 }
 
 export interface PresenceEntry {

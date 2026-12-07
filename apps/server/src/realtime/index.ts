@@ -176,7 +176,16 @@ async function handleTurnTimeout(tableId: string, actor: string): Promise<void> 
     if (!runtime.isHandInProgress || runtime.currentActor !== actor) return;
 
     const db = await getDb();
+
+    // В турнире из-за стола не выводим: там вылет — это вылет.
+    const cashTable = runtime.table.kind !== 'tournament';
+
+    // Запоминаем стек до действия: игрок вернётся ровно с ним.
+    if (cashTable) runtime.markTimeoutReturn(actor);
     await runtime.act(db, actor, { type: 'fold' });
+
+    // Один таймаут — и игрок уходит в наблюдатели, чтобы блайнды не ели стек.
+    if (cashTable) await runtime.requestLeave(db, actor);
     await broadcastTable(tableId);
   } catch (cause) {
     // Игрок уже сходил или рука закрылась — молча выходим.

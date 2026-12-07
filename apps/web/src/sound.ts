@@ -39,6 +39,18 @@ const FILES: Partial<Record<SoundName, string>> = {
   'all-in': '/sounds/all-in.mp3',
 };
 
+/** Множитель громкости: победа не должна бить по ушам. */
+const GAIN: Partial<Record<SoundName, number>> = {
+  'win-hand': 0.45,
+  'lose-hand': 0.5,
+  achievement: 0.5,
+  'chip-collect': 0.6,
+  'all-in': 0.85,
+};
+
+/** Синтез оставляем только там, где он уместен. */
+const SYNTH_ALLOWED = new Set<SoundName>(['timer-tick', 'achievement', 'chip-collect', 'rebuy']);
+
 const STORAGE_ENABLED = 'club.sound.enabled';
 const STORAGE_VOLUME = 'club.sound.volume';
 
@@ -128,6 +140,8 @@ if (typeof window !== 'undefined') {
 
 /** Синтез на случай, если файла ещё нет (или он не загрузился). */
 function synth(name: SoundName): void {
+  if (!SYNTH_ALLOWED.has(name)) return;
+
   const ctx = audioContext();
   if (!ctx) return;
 
@@ -135,6 +149,7 @@ function synth(name: SoundName): void {
   const gain = ctx.createGain();
   gain.connect(ctx.destination);
   gain.gain.value = 0;
+  void gain;
 
   const tone = (
     frequency: number,
@@ -276,7 +291,7 @@ export function playSound(name: SoundName): void {
     cache.set(name, audio);
   }
 
-  audio.volume = volume;
+  audio.volume = volume * (GAIN[name] ?? 1);
   try {
     // У недогруженного файла currentTime бросает ошибку — это не повод молчать.
     audio.currentTime = 0;

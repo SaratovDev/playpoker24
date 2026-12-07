@@ -162,6 +162,8 @@ export class TableRuntime {
         ranks: Record<string, { rankClass: string; bestFive: readonly string[] }>;
       }
     | undefined;
+  /** Стек, с которым игрок вышел по таймауту: вернётся ровно с ним. */
+  private timeoutReturns = new Map<string, { stack: number; at: number }>();
 
   /** Очередь операций по столу: исключает гонку между двумя сокетами. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -398,6 +400,7 @@ export class TableRuntime {
       isBot: false,
     };
     this.players.push(player);
+    this.clearTimeoutReturn(userId);
 
     // Если это второй человек — боты уходят; если первый — добираются.
     await this.syncBots(db);
@@ -1263,6 +1266,38 @@ export class TableRuntime {
     await this.openRebuyWindows(db);
   }
 
+  /** Стек игрока за столом или null, если он не сидит. */
+  stackOf(userId: string): number | null {
+    return this.playerOf(userId)?.stack ?? null;
+  }
+
+  /**
+   * Запоминает стек для возврата после таймаута. Игрок уходит в наблюдатели,
+   * но при возврате садится с тем же стеком — блайнды не съедают его,
+   * пока человек отошёл.
+   */
+  markTimeoutReturn(userId: string): void {
+    const stack = this.stackOf(userId);
+    if (stack === null || stack <= 0) return;
+    this.timeoutReturns.set(userId, { stack, at: Date.now() });
+  }
+
+  /** Стек возврата, если игрок недавно выходил по таймауту. */
+  timeoutReturnFor(userId: string): number | null {
+    const entry = this.timeoutReturns.get(userId);
+    if (!entry) return null;
+    // Полчаса — достаточно, чтобы вернуться; дальше это уже обычная посадка.
+    if (Date.now() - entry.at > 30 * 60 * 1000) {
+      this.timeoutReturns.delete(userId);
+      return null;
+    }
+    return entry.stack;
+  }
+
+  clearTimeoutReturn(userId: string): void {
+    this.timeoutReturns.delete(userId);
+  }
+
   /** Срез стола для конкретного игрока: чужие карты не отдаются. */
   viewFor(userId: string): {
     table: TableRow;
@@ -1479,7 +1514,9 @@ export class TableRuntime {
        * Окно докупки. Пока оно открыто, стол не начинает новую раздачу:
        * иначе за heads-up столом с одним обнулившимся игра просто встанет.
        */
-      rebuy: this.rebuyDeadlines.has(userId)
+      /** Стек, с которым игрок вышел по таймауту: подсказка для возврата. */
+    timeoutReturn: this.timeoutReturnFor(userId),
+    rebuy: this.rebuyDeadlines.has(userId)
         ? {
             secondsLeft: this.rebuySecondsLeft(userId) ?? 0,
             minBuyin: this.table.minBuyin,
@@ -1539,6 +1576,8 @@ export interface ClientTableView {
   rebuy: { secondsLeft: number; minBuyin: number; maxBuyin: number } | null;
   /** Стол ждёт чьего-то решения о докупке. */
   waitingForRebuy: boolean;
+  /** Стек, с которым игрок вышел по таймауту: подсказка для возврата. */
+  timeoutReturn: number | null;
 }
 
 /** Загруженный стол по идентификатору (с кешем в памяти процесса). */

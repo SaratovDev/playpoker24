@@ -5,7 +5,7 @@ import { getDb } from '../db/client';
 import { pokerTables, tableSeats, tableWaitlist, users } from '../db/schema';
 import { authenticate, getAuth, requireAdmin } from '../http/auth';
 import { parseBody } from '../http/validation';
-import { forbidden } from '../lib/errors';
+import { badRequest, forbidden } from '../lib/errors';
 import { broadcastTable } from '../realtime';
 import { TableRuntime, getTableRuntime } from '../services/table';
 import { ensureDefaultTables, ensureSpareTable } from '../services/table-catalog';
@@ -27,7 +27,8 @@ const CreateTableBody = z.object({
 });
 
 const SitBody = z.object({
-  amount: z.coerce.number().int().positive().max(1_000_000_000),
+  /** Не указана — берём стек возврата после таймаута. */
+  amount: z.coerce.number().int().positive().max(1_000_000_000).optional(),
   /** Наблюдатель может выбрать конкретное место. */
   seatIndex: z.coerce.number().int().min(0).max(8).optional(),
 });
@@ -198,7 +199,13 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     const db = await getDb();
 
     const runtime = await TableRuntime.load(db, params.tableId);
-    const player = await runtime.sit(db, user.id, body.amount, body.seatIndex);
+    // После таймаута игрок возвращается ровно с тем стеком, что у него был.
+    const amount = body.amount ?? runtime.timeoutReturnFor(user.id);
+    if (!amount) {
+      throw badRequest('amount_required', 'Укажите сумму закупки');
+    }
+
+    const player = await runtime.sit(db, user.id, amount, body.seatIndex);
 
     // Сел за стол — из очереди выходим автоматически.
     await db
@@ -308,6 +315,10 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
     const db = await getDb();
 
     const runtime = await TableRuntime.load(db, params.tableId);
+    if (!body.amount) {
+      throw badRequest('amount_required', 'Укажите сумму докупки');
+    }
+
     const player = await runtime.rebuy(db, user.id, body.amount);
 
     await broadcastTable(params.tableId);

@@ -111,6 +111,35 @@ await check('обнуление открывает окно докупки вм�
   assertEqual(runtime.clientView(other.userId).rebuy, null, 'второму окно не показываем');
 });
 
+await check('таймаут: игрок уходит в наблюдатели со своим стеком', async () => {
+  const { runtime } = await seed(db, [1_000, 1_000]);
+  await runtime.startHand(db);
+
+  const actor = runtime.currentActor;
+  assert(actor, 'должен быть активный игрок');
+  const stack = runtime.stackOf(actor as string);
+  assert(stack !== null, 'стек известен');
+
+  // Как в обработчике таймаута: запоминаем стек и уводим в наблюдатели.
+  runtime.markTimeoutReturn(actor as string);
+  await runtime.requestLeave(db, actor as string);
+
+  for (let step = 0; step < 20 && runtime.isHandInProgress; step += 1) {
+    const next = runtime.currentActor;
+    if (!next) break;
+    await runtime.act(db, next, { type: 'fold' });
+  }
+
+  assertEqual(runtime.timeoutReturnFor(actor as string), stack, 'стек возврата сохранён');
+  assert(!runtime.seatedPlayers.some((player) => player.userId === actor), 'игрок в наблюдателях');
+
+  // Возврат тем же стеком: сумма не нужна, сервер берёт сохранённую.
+  await runtime.sit(db, actor as string, stack as number);
+  assertEqual(runtime.timeoutReturnFor(actor as string), null, 'после посадки подсказка сброшена');
+  assert(runtime.seatedPlayers.some((player) => player.userId === actor), 'игрок снова за столом');
+});
+
+
 await check('докупка возвращает игрока в игру', async () => {
   // Продолжаем предыдущий стол: берём игрока с открытым окном.
   const { runtime } = await seed(db, [1_000, MIN_BUYIN]);

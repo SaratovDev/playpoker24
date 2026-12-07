@@ -387,7 +387,10 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
     const min = view?.table.minBuyin ?? 0;
     const max = view?.table.maxBuyin ?? 0;
     const bb = view?.table.bigBlind ?? 10;
-    const preferred = Math.max(min, Math.min(max || min, bb * 100));
+    // После таймаута возвращаемся ровно с тем стеком, что был.
+    const preferred =
+      view?.timeoutReturn ??
+      Math.max(min, Math.min(max || min, bb * 100));
 
     setBuyinMode('sit');
     setBuyinSeat(seatIndex);
@@ -709,6 +712,21 @@ const pot = view?.potTotal ?? 0;
               {mention.text}
             </span>
           ))}
+        </div>
+      )}
+
+      {view?.timeoutReturn && !mySeat && (
+        <div className="timeout-return" role="status">
+          <span className="timeout-return-text">
+            Вы вышли из-за стола по таймауту. Стек сохранён.
+          </span>
+          <button
+            type="button"
+            className="brutal-button is-primary timeout-return-action"
+            onClick={() => void openBuyin(null)}
+          >
+            Вернуться с {formatChips(view.timeoutReturn)}
+          </button>
         </div>
       )}
 
