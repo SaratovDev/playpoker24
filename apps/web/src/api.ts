@@ -5,6 +5,8 @@ export interface PublicUser {
   id: string;
   nickname: string;
   role: Role;
+  /** Порядковый номер регистрации в клубе. */
+  registrationNumber: number | null;
   status: 'active' | 'blocked';
   verificationStatus: VerificationStatus;
   createdAt: string;
@@ -759,7 +761,7 @@ export const api = {
     inviteCode?: string;
     consent: boolean;
   }) =>
-    request<{ user: PublicUser }>('/api/auth/register', {
+    request<{ user: PublicUser; startBalance: number }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(input),
     }),
@@ -945,6 +947,11 @@ export const api = {
     request<{ removed: number; refunded: number }>('/api/admin/tables/clear', {
       method: 'POST',
       body: JSON.stringify({ tableId }),
+    }),
+
+  deletePlayer: (userId: string) =>
+    request<{ ok: boolean; nickname: string }>(`/api/admin/users/${userId}`, {
+      method: 'DELETE',
     }),
 
   setUserStatus: (userId: string, status: 'active' | 'blocked') =>

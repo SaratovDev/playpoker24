@@ -22,6 +22,8 @@ export interface PublicUser {
   id: string;
   nickname: string;
   role: Role;
+  /** Порядковый номер регистрации в клубе (у первых игроков). */
+  registrationNumber: number | null;
   status: 'active' | 'blocked';
   verificationStatus: VerificationStatus;
   createdAt: Date;
@@ -37,6 +39,7 @@ export function toPublicUser(user: UserRecord): PublicUser {
     id: user.id,
     nickname: user.nickname,
     role: user.role as Role,
+    registrationNumber: (user as { registrationNumber?: number | null }).registrationNumber ?? null,
     status: user.status as 'active' | 'blocked',
     verificationStatus: user.verificationStatus as VerificationStatus,
     createdAt: user.createdAt,
@@ -65,6 +68,8 @@ export interface AuthResult {
   user: PublicUser;
   token: string;
   expiresAt: Date;
+  /** Сколько фишек выдано новичку при регистрации. */
+  startBalance?: number;
 }
 
 function sessionExpiry(now: Date): Date {
@@ -118,6 +123,12 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
 
     if (existing.length > 0) throw badRequest('nickname_taken', 'Этот никнейм уже занят');
 
+    // Порядковый номер игрока в клубе: первым ста — памятные жетоны.
+    const numberRows = await tx.execute(sql`select nextval('registration_number_seq')::int as number`);
+    const registrationNumber = Number(
+      (numberRows as unknown as { rows?: Array<{ number: number }> }).rows?.[0]?.number ?? 0,
+    );
+
     const inserted = await tx
       .insert(users)
       .values({
@@ -126,6 +137,10 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
         role: 'player',
         consentVersion: CONSENT_VERSION,
         consentAt: now,
+        registrationNumber: registrationNumber > 0 ? registrationNumber : null,
+        // Новичок клуба сразу верифицирован: это обещано в приветствии.
+        verificationStatus: 'verified',
+        verifiedAt: now,
       })
       .returning();
 
@@ -175,7 +190,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
       payload: { mode, inviteUsed: inviteId !== undefined },
     });
 
-    return { user: toPublicUser(user), token, expiresAt };
+    return { user: toPublicUser(user), token, expiresAt, startBalance };
   });
 }
 

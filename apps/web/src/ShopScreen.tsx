@@ -163,10 +163,6 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
         <p className="brutal-text is-dim">Витрина пока пуста.</p>
       )}
 
-      <p className="shop-hint">
-        {user.nickname}, билеты начисляются за каждые 50 раздач и за недельный рейтинг.
-        Фишки — это рубли: ими платим только за то, что не возвращает фишки обратно.
-      </p>
     </main>
   );
 }

@@ -346,6 +346,29 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
     [search, loadPlayers],
   );
 
+  /** Удаление профиля: необратимо, поэтому просим ник для подтверждения. */
+  const removePlayer = useCallback(
+    async (player: AdminPlayerRow): Promise<void> => {
+      const typed = window.prompt(
+        `Удалить профиль ${player.nickname}? Введите ник для подтверждения`,
+      );
+      if (typed?.trim().toLowerCase() !== player.nickname.toLowerCase()) return;
+
+      setBusy(true);
+      setError(null);
+      try {
+        await api.deletePlayer(player.id);
+        await loadPlayers(search);
+        setNotice(`Профиль удалён: ${player.nickname}`);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : 'Не удалось удалить профиль');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [search, loadPlayers],
+  );
+
   const loadBackups = useCallback(async (): Promise<void> => {
     try {
       const response = await api.getBackups();
@@ -1156,6 +1179,16 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
                     disabled={busy}
                   >
                     + билеты
+                  </button>
+                )}
+                {user.role === 'super_admin' && player.id !== user.id && (
+                  <button
+                    type="button"
+                    className="admin-action is-danger"
+                    onClick={() => void removePlayer(player)}
+                    disabled={busy}
+                  >
+                    Удалить
                   </button>
                 )}
                 {user.role === 'super_admin' && (

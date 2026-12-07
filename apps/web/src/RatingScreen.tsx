@@ -283,10 +283,6 @@ const [busy, setBusy] = useState(false);
         )}
       </section>
 
-      <p className="rating-footnote">
-        Профит считается по результатам раздач, а не по балансу: вклад и вывод фишек
-        рейтинг не двигают.
-      </p>
     </main>
   );
 }

@@ -45,6 +45,8 @@ export const users = pgTable(
     trophy: text('trophy'),
     /** Право на смену ника: покупается в магазине. */
     nicknameChangeCredits: integer('nickname_change_credits').notNull().default(0),
+    /** Порядковый номер регистрации: у первых игроков клуба. */
+    registrationNumber: integer('registration_number'),
     consentVersion: text('consent_version'),
     consentAt: ts('consent_at'),
     failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),

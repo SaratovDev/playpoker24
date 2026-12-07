@@ -65,7 +65,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     });
 
     setSessionCookie(reply, result.token, result.expiresAt);
-    return reply.code(201).send({ user: result.user });
+    return reply.code(201).send({
+      user: result.user,
+      startBalance: result.startBalance ?? 0,
+    });
   });
 
   app.post('/api/auth/login', async (request, reply) => {

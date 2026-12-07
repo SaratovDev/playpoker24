@@ -24,6 +24,7 @@ export type AuditAction =
   | 'rating.award'
   | 'rating.anchor'
   | 'club.reset'
+  | 'user.delete'
   | 'user.status'
   | 'tickets.grant';
 

@@ -15,6 +15,7 @@ import {
 } from '../services/reset';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
+import { deletePlayer } from '../services/account';
 import { listBackups, runBackupCycle } from '../services/backup';
 import { createInvites, listInvites } from '../services/invites';
 import { setRegistrationMode } from '../services/settings';
@@ -792,6 +793,15 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const db = await getDb();
     await setStartBalance(db, body.amount);
     return { ok: true, amount: body.amount };
+  });
+
+  /** Удалить профиль игрока: только супер-админ, себя и супер-админов нельзя. */
+  app.delete('/api/admin/users/:userId', { preHandler: requireSuperAdmin }, async (request) => {
+    const params = parseBody(z.object({ userId: UserId }), request.params);
+    const { user } = getAuth(request);
+    const db = await getDb();
+    const result = await deletePlayer(db, user.id, params.userId);
+    return { ok: true, nickname: result.nickname };
   });
 
   app.get('/api/admin/backups', { preHandler: requireSuperAdmin }, async () => {
