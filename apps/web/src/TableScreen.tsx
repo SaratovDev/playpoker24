@@ -12,6 +12,8 @@ import { formatChips } from './format';
 import { TIMING, useAnimatedNumber, useBoardReveal } from './table-timing';
 import { CardBack, CardSlot, PlayingCard } from './PlayingCard';
 import { getSocket } from './socket';
+import { useTableSounds, useTurnTicker } from './useTableSounds';
+import { playSound, preloadSounds } from './sound';
 
 const TURN_MS = 30_000;
 
@@ -215,10 +217,13 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
 
       if (payload.userId === user.id) {
         // Своё достижение показываем модалкой на пять секунд.
+        playSound('achievement');
         setMyAchievement(first);
         window.setTimeout(() => setMyAchievement(null), 5_000);
         return;
       }
+
+      playSound('message');
 
       // Чужое — короткой строкой за столом.
       const id = `ach-${payload.handId}-${payload.userId}-${first.code}`;
@@ -249,6 +254,13 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
   }, [tableId]);
 
   const view = state?.view ?? null;
+
+  useEffect(() => {
+    preloadSounds();
+  }, []);
+
+  useTableSounds({ state, userId: user.id });
+  useTurnTicker({ state, userId: user.id });
   const mySeat = view?.seats.find((seat) => seat.isSelf) ?? null;
   const isMyTurn = Boolean(view && mySeat && view.actor === user.id);
   const seatSittingOut = mySeat?.isSittingOut ?? false;

@@ -8,6 +8,7 @@ import {
 import { formatChips } from './format';
 import { isIosWithoutInstall } from './InstallPrompt';
 import { AchievementGallery } from './AchievementGallery';
+import { isSoundEnabled, playSound, setSoundEnabled, setSoundVolume, soundVolume } from './sound';
 import {
   availableBanners,
   ProfileStats,
@@ -41,6 +42,8 @@ export function ProfileScreen({
   const [about, setAbout] = useState('');
   const [banner, setBanner] = useState('burgundy');
   const [newNickname, setNewNickname] = useState('');
+  const [soundOn, setSoundOn] = useState(isSoundEnabled());
+  const [soundLevel, setSoundLevel] = useState(Math.round(soundVolume() * 100));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -227,6 +230,41 @@ export function ProfileScreen({
           </p>
         </section>
       )}
+
+      <section className="brutal-block">
+        <div className="brutal-block-head">
+          <h3 className="brutal-block-sub">Звук</h3>
+          <button
+            type="button"
+            className="brutal-link"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              setSoundEnabled(next);
+              if (next) playSound('chip-bet');
+            }}
+          >
+            {soundOn ? 'Включён' : 'Выключен'}
+          </button>
+        </div>
+        <label className="sound-slider">
+          <span className="sound-slider-label">Громкость</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={soundLevel}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              setSoundLevel(value);
+              setSoundVolume(value / 100);
+            }}
+            onMouseUp={() => playSound('chip-bet')}
+            onTouchEnd={() => playSound('chip-bet')}
+          />
+          <span className="sound-slider-value">{soundLevel}%</span>
+        </label>
+      </section>
 
       <div className="profile-actions">
         <button type="button" className="brutal-button" onClick={onOpenHistory}>
