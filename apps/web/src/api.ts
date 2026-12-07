@@ -332,6 +332,21 @@ export interface AdminReport {
   daily: AdminReportRow[];
   totals: { hands: number; pot: number; rake: number; players: number };
   economy: AdminEconomy;
+  /** Эмиссия по дням: кошельки накопительно, создано и рейк за день. */
+  emission: Array<{ day: string; wallets: number; created: number; rake: number }>;
+  /** Топ игроков по фишкам. */
+  topPlayers: Array<{
+    userId: string;
+    nickname: string;
+    balance: number;
+    stack: number;
+    tableName: string | null;
+    sittingMinutes: number;
+    tickets: number;
+    hands: number;
+  }>;
+  /** Билеты по источникам. */
+  ticketsBySource: Array<{ reason: string; count: number; total: number }>;
 }
 
 export interface InviteRow {

@@ -13,13 +13,14 @@ import {
   type TableSummary,
 } from './api';
 import { formatChips } from './format';
+import { EconomyPanel } from './EconomyPanel';
 
 interface AdminScreenProps {
   user: PublicUser;
   onBack: () => void;
 }
 
-type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups' | 'awards' | 'tables';
+type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups' | 'awards' | 'tables' | 'economy';
 
 const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: 'Обзор' },
@@ -31,6 +32,7 @@ const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'backups', label: 'Бэкапы' },
   { id: 'awards', label: 'Награды' },
   { id: 'tables', label: 'Столы' },
+  { id: 'economy', label: 'Экономика' },
 ];
 
 const TABS = BASE_TABS;
@@ -400,6 +402,7 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
   if (tab === 'backups' && backups === null) void loadBackups();
   if (tab === 'awards' && weeks.length === 0) void loadWeeks();
   if (tab === 'tables' && tables === null) void loadTables();
+  if (tab === 'economy' && report === null) void loadReport(30);
   }, [tab, players, invites, audit, tournaments, loadPlayers, loadInvites, loadAudit, loadTournaments]);
 
   async function createInvites(): Promise<void> {
@@ -1338,6 +1341,8 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
           </ul>
         </>
       )}
+
+      {tab === 'economy' && <EconomyPanel report={report} />}
 
       {tab === 'awards' && (
         <section className="ultra-card">

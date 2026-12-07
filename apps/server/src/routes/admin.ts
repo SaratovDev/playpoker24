@@ -49,6 +49,179 @@ const UsersQuery = z.object({
   query: z.string().trim().max(64).default(''),
 });
 
+/**
+ * Эмиссия по дням за последние `days` дней.
+ *
+ * «Кошельки» — накопленная сумма проводок (сходится с балансами),
+ * «создано» — сколько фишек реально вошло в клуб за день (покупки, бонусы,
+ * призы), «рейк» — сколько выведено из игры.
+ */
+async function emissionByDay(
+  db: Awaited<ReturnType<typeof getDb>>,
+  days: number,
+): Promise<Array<{ day: string; wallets: number; created: number; rake: number }>> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const sinceDay = new Date(since.getTime() - (since.getTime() % (24 * 60 * 60 * 1000)));
+
+  const daily = await db
+    .select({
+      day: sql<string>`to_char(${ledgerEntries.createdAt}, 'YYYY-MM-DD')`,
+      delta: sql<number>`coalesce(sum(${ledgerEntries.delta}), 0)::int`,
+      created: sql<number>`coalesce(sum(case when ${ledgerEntries.reason} in ('club_purchase', 'admin_adjustment', 'rating_prize', 'bonus', 'tournament_prize') then ${ledgerEntries.delta} else 0 end), 0)::int`,
+    })
+    .from(ledgerEntries)
+    .where(gte(ledgerEntries.createdAt, since))
+    .groupBy(sql`to_char(${ledgerEntries.createdAt}, 'YYYY-MM-DD')`)
+    .orderBy(sql`to_char(${ledgerEntries.createdAt}, 'YYYY-MM-DD') asc`);
+
+  const [base] = await db
+    .select({ total: sql<number>`coalesce(sum(${ledgerEntries.delta}), 0)::int` })
+    .from(ledgerEntries)
+    .where(sql`${ledgerEntries.createdAt} < ${sinceDay}`);
+
+  const rakeDaily = await db
+    .select({
+      day: sql<string>`to_char(${rakeEntries.createdAt}, 'YYYY-MM-DD')`,
+      amount: sql<number>`coalesce(sum(${rakeEntries.amount}), 0)::int`,
+    })
+    .from(rakeEntries)
+    .where(gte(rakeEntries.createdAt, since))
+    .groupBy(sql`to_char(${rakeEntries.createdAt}, 'YYYY-MM-DD')`);
+
+  const rakeByDay = new Map(rakeDaily.map((row) => [row.day, Number(row.amount)]));
+  let running = Number(base?.total ?? 0);
+
+  return daily.map((row) => {
+    running += Number(row.delta);
+    return {
+      day: row.day,
+      wallets: running,
+      created: Number(row.created),
+      rake: rakeByDay.get(row.day) ?? 0,
+    };
+  });
+}
+
+/** Топ игроков по фишкам: сколько на кошельке, сколько за столом, сколько сидят. */
+async function topPlayers(
+  db: Awaited<ReturnType<typeof getDb>>,
+  limit: number,
+): Promise<
+  Array<{
+    userId: string;
+    nickname: string;
+    balance: number;
+    stack: number;
+    tableName: string | null;
+    sittingMinutes: number;
+    tickets: number;
+    hands: number;
+  }>
+> {
+  // Один игрок может сидеть за несколькими столами — берём самый большой стек,
+  // иначе строка дублируется и топ «прыгает».
+  const holders = await db
+    .select({
+      userId: users.id,
+      nickname: users.nickname,
+      balance: wallets.balance,
+    })
+    .from(users)
+    .innerJoin(wallets, eq(wallets.userId, users.id))
+    .orderBy(sql`${wallets.balance} desc`)
+    .limit(limit);
+
+  if (holders.length === 0) return [];
+
+  const ids = holders.map((row) => row.userId);
+
+  const seats = await db
+    .select({
+      userId: tableSeats.userId,
+      stack: tableSeats.stack,
+      tableName: pokerTables.name,
+      joinedAt: tableSeats.joinedAt,
+    })
+    .from(tableSeats)
+    .innerJoin(pokerTables, eq(pokerTables.id, tableSeats.tableId))
+    .where(sql`${tableSeats.userId} in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`);
+
+  const bestSeat = new Map<
+    string,
+    { stack: number; tableName: string; joinedAt: Date | null }
+  >();
+  for (const seat of seats) {
+    const stack = Number(seat.stack ?? 0);
+    const current = bestSeat.get(seat.userId);
+    if (!current || stack > current.stack) {
+      bestSeat.set(seat.userId, {
+        stack,
+        tableName: seat.tableName,
+        joinedAt: seat.joinedAt,
+      });
+    }
+  }
+
+  const ticketsRows = await db
+    .select({
+      userId: ticketEntries.userId,
+      total: sql<number>`coalesce(sum(${ticketEntries.amount}), 0)::int`,
+    })
+    .from(ticketEntries)
+    .groupBy(ticketEntries.userId);
+  const tickets = new Map(ticketsRows.map((row) => [row.userId, Number(row.total)]));
+
+  const handsRows = await db
+    .select({
+      userId: handPlayers.userId,
+      total: sql<number>`count(*)::int`,
+    })
+    .from(handPlayers)
+    .innerJoin(hands, eq(hands.id, handPlayers.handId))
+    .where(sql`${hands.endedAt} >= now() - interval '7 days'`)
+    .groupBy(handPlayers.userId);
+  const handsByUser = new Map(handsRows.map((row) => [row.userId, Number(row.total)]));
+
+  const now = Date.now();
+
+  return holders.map((row) => {
+    const seat = bestSeat.get(row.userId);
+    return {
+      userId: row.userId,
+      nickname: row.nickname,
+      balance: Number(row.balance ?? 0),
+      stack: seat?.stack ?? 0,
+      tableName: seat?.tableName ?? null,
+      sittingMinutes: seat?.joinedAt
+        ? Math.round((now - new Date(seat.joinedAt).getTime()) / 60000)
+        : 0,
+      tickets: tickets.get(row.userId) ?? 0,
+      hands: handsByUser.get(row.userId) ?? 0,
+    };
+  });
+}
+
+/** Билеты по источникам: активность, рейтинг, ручная выдача, магазин. */
+async function ticketsBySource(
+  db: Awaited<ReturnType<typeof getDb>>,
+): Promise<Array<{ reason: string; count: number; total: number }>> {
+  const rows = await db
+    .select({
+      reason: ticketEntries.reason,
+      count: sql<number>`count(*)::int`,
+      total: sql<number>`coalesce(sum(${ticketEntries.amount}), 0)::int`,
+    })
+    .from(ticketEntries)
+    .groupBy(ticketEntries.reason)
+    .orderBy(sql`coalesce(sum(${ticketEntries.amount}), 0) desc`);
+
+  return rows.map((row) => ({
+    reason: row.reason,
+    count: Number(row.count),
+    total: Number(row.total),
+  }));
+}
+
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
   /** Полный лог рейка: суммы, дни, столы и последние списания. */
   app.get('/api/admin/rake', { preHandler: requireSuperAdmin }, async (request) => {
@@ -310,6 +483,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         /** Билеты активности. */
         tickets: Number(ticketSum?.total ?? 0),
       },
+      emission: await emissionByDay(db, 30),
+      topPlayers: await topPlayers(db, 10),
+      ticketsBySource: await ticketsBySource(db),
     };
   });
 

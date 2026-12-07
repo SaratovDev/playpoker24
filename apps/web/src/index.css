@@ -8824,3 +8824,131 @@ body {
   line-height: 1.4;
   color: #ffb3b3;
 }
+
+/* ==================== ��������� ����� ==================== */
+
+.economy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.economy-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.economy-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.economy-bar {
+  fill: rgba(128, 0, 0, 0.55);
+}
+
+.economy-line {
+  fill: none;
+  stroke: #e9d3a0;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.economy-dot {
+  fill: #e9d3a0;
+}
+
+.economy-axis {
+  fill: #777;
+  font-size: 10px;
+  font-family: var(--brutal-font);
+}
+
+.economy-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 10px;
+  color: var(--brutal-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.economy-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.economy-legend-line {
+  width: 16px;
+  height: 2px;
+  background: #e9d3a0;
+}
+
+.economy-legend-bar {
+  width: 10px;
+  height: 10px;
+  background: rgba(128, 0, 0, 0.55);
+}
+
+.economy-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.economy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 100px 130px 90px 70px 80px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--brutal-line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.economy-row.is-tickets {
+  grid-template-columns: minmax(0, 1fr) 100px 100px;
+}
+
+.economy-row.is-head {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+  border-bottom: 2px solid var(--brutal-line);
+}
+
+.economy-name {
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.economy-row .is-up {
+  color: #41ba41;
+}
+
+.economy-row .is-down {
+  color: var(--brutal-red);
+}
+
+.economy-row .is-dim {
+  color: var(--brutal-dim);
+}
+
+@media (max-width: 720px) {
+  .economy-row {
+    grid-template-columns: minmax(0, 1.3fr) 90px 80px;
+    font-size: 11px;
+  }
+
+  .economy-row > :nth-child(4),
+  .economy-row > :nth-child(6) {
+    display: none;
+  }
+}
