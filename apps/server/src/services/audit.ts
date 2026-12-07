@@ -23,6 +23,7 @@ export type AuditAction =
   | 'backup.create'
   | 'rating.award'
   | 'rating.anchor'
+  | 'club.reset'
   | 'user.status'
   | 'tickets.grant';
 

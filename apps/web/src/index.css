@@ -8952,3 +8952,153 @@ body {
     display: none;
   }
 }
+
+/* ==================== ����� ������ ==================== */
+
+.reset-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.reset-warning {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--brutal-red);
+  background: rgba(255, 0, 0, 0.08);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #ffc9c9;
+}
+
+.reset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reset-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 2px solid var(--brutal-line);
+  background: #080808;
+}
+
+.reset-card.is-high {
+  border-color: rgba(233, 211, 160, 0.4);
+}
+
+.reset-card.is-critical {
+  border-color: var(--brutal-red);
+  background: rgba(255, 0, 0, 0.04);
+}
+
+.reset-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.reset-title {
+  margin: 0;
+  font-family: var(--brutal-font);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.reset-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #bbb;
+}
+
+.reset-result {
+  margin: 0;
+  font-size: 10px;
+  color: var(--brutal-dim);
+}
+
+.reset-button {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border: 2px solid var(--brutal-line);
+  background: transparent;
+  color: #fff;
+  font-family: var(--brutal-font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.reset-card.is-critical .reset-button {
+  border-color: var(--brutal-red);
+  color: var(--brutal-red);
+}
+
+.reset-button:hover {
+  background: var(--brutal-red);
+  color: #000;
+}
+
+.reset-dialog {
+  width: min(420px, 92vw);
+  padding: 22px 20px;
+  border: 2px solid var(--brutal-red);
+  background: #070707;
+}
+
+.reset-dialog-title {
+  margin: 0 0 8px;
+  font-family: var(--brutal-font);
+  font-size: 18px;
+  text-transform: uppercase;
+}
+
+.reset-dialog-text {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #bbb;
+}
+
+.reset-dialog-hint {
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: var(--brutal-dim);
+}
+
+.reset-input {
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.reset-dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.brutal-button.is-danger {
+  border-color: var(--brutal-red);
+  background: var(--brutal-red);
+  color: #000;
+}
+
+.brutal-button.is-danger:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (max-width: 620px) {
+  .reset-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

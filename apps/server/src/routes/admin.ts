@@ -4,6 +4,14 @@ import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { auditLog, handPlayers, hands, ledgerEntries, pokerTables, rakeEntries, tableSeats, ticketEntries, users, wallets } from '../db/schema';
 import { getDb } from '../db/client';
 import { getAuth, requireAdmin, requireSuperAdmin } from '../http/auth';
+import { badRequest } from '../lib/errors';
+import {
+  RESET_CONFIRM,
+  resetAchievements,
+  resetEverything,
+  resetHandStats,
+  resetWallets,
+} from '../services/reset';
 import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
 import { listBackups, runBackupCycle } from '../services/backup';
@@ -717,6 +725,50 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
    * Резервные копии. Снять копию можно только из работающего сервера:
    * PGlite не пускает второй процесс к файлу базы.
    */
+  /**
+   * Сброс демонстрационных данных. Только супер-админ и только с фразой
+   * подтверждения: операции необратимы, случайно их не нажмёшь.
+   */
+  const ResetBody = z.object({ confirm: z.string().trim().max(32) });
+
+  const requireConfirm = (confirm: string): void => {
+    if (confirm !== RESET_CONFIRM) {
+      throw badRequest('confirm_required', `Введите «${RESET_CONFIRM}» для подтверждения`);
+    }
+  };
+
+  app.post('/api/admin/reset/wallets', { preHandler: requireSuperAdmin }, async (request) => {
+    const body = parseBody(ResetBody, request.body);
+    requireConfirm(body.confirm);
+    const db = await getDb();
+    const { user } = getAuth(request);
+    return resetWallets(db, user.id);
+  });
+
+  app.post('/api/admin/reset/achievements', { preHandler: requireSuperAdmin }, async (request) => {
+    const body = parseBody(ResetBody, request.body);
+    requireConfirm(body.confirm);
+    const db = await getDb();
+    const { user } = getAuth(request);
+    return resetAchievements(db, user.id);
+  });
+
+  app.post('/api/admin/reset/hands', { preHandler: requireSuperAdmin }, async (request) => {
+    const body = parseBody(ResetBody, request.body);
+    requireConfirm(body.confirm);
+    const db = await getDb();
+    const { user } = getAuth(request);
+    return resetHandStats(db, user.id);
+  });
+
+  app.post('/api/admin/reset/everything', { preHandler: requireSuperAdmin }, async (request) => {
+    const body = parseBody(ResetBody, request.body);
+    requireConfirm(body.confirm);
+    const db = await getDb();
+    const { user } = getAuth(request);
+    return resetEverything(db, user.id);
+  });
+
   app.get('/api/admin/backups', { preHandler: requireSuperAdmin }, async () => {
     const items = await listBackups();
     return {

@@ -849,6 +849,31 @@ export const api = {
 
   getBackups: () => request<{ dir: string; items: BackupItem[] }>('/api/admin/backups'),
 
+  /** Сброс демонстрационных данных: только супер-админ и только с «СБРОС». */
+  resetWallets: (input: { confirm: string }) =>
+    request<{ users: number; writtenOff: number }>('/api/admin/reset/wallets', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  resetAchievements: (input: { confirm: string }) =>
+    request<{ removed: number }>('/api/admin/reset/achievements', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  resetHands: (input: { confirm: string }) =>
+    request<{ hands: number; rake: number }>('/api/admin/reset/hands', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  resetEverything: (input: { confirm: string }) =>
+    request<{ removedUsers: number; hands: number; achievements: number; tickets: number }>(
+      '/api/admin/reset/everything',
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+
   runBackup: () => request<BackupRunResult>('/api/admin/backup', { method: 'POST' }),
 
   getAdminAudit: () => request<{ entries: AdminAuditRow[] }>('/api/admin/audit?limit=60'),

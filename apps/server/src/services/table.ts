@@ -91,6 +91,11 @@ export interface HandResult {
 
 const runtimes = new Map<string, TableRuntime>();
 
+/** Забыть все столы в памяти: нужно после полного сброса данных. */
+export function dropAllRuntimes(): void {
+  runtimes.clear();
+}
+
 function buildConfig(table: TableRow, blinds?: { smallBlind: number; bigBlind: number }): SessionConfig {
   return {
     tableVariant: 'texas-holdem',

@@ -30,7 +30,8 @@
     "invite": "tsx src/scripts/make-invite.ts",
     "seed": "tsx src/scripts/seed-demo.ts",
     "table:clear": "tsx src/scripts/clear-tables.ts",
-    "test:sounds": "tsx src/scripts/test-sounds.ts"
+    "test:sounds": "tsx src/scripts/test-sounds.ts",
+    "test:reset": "tsx src/scripts/test-reset.ts"
   },
   "dependencies": {
     "@club/engine": "workspace:*",

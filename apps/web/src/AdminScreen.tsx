@@ -14,13 +14,14 @@ import {
 } from './api';
 import { formatChips } from './format';
 import { EconomyPanel } from './EconomyPanel';
+import { ResetPanel } from './ResetPanel';
 
 interface AdminScreenProps {
   user: PublicUser;
   onBack: () => void;
 }
 
-type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups' | 'awards' | 'tables' | 'economy';
+type Tab = 'overview' | 'rake' | 'tournaments' | 'players' | 'invites' | 'audit' | 'backups' | 'awards' | 'tables' | 'economy' | 'reset';
 
 const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: 'Обзор' },
@@ -33,6 +34,7 @@ const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'awards', label: 'Награды' },
   { id: 'tables', label: 'Столы' },
   { id: 'economy', label: 'Экономика' },
+  { id: 'reset', label: 'Сброс' },
 ];
 
 const TABS = BASE_TABS;
@@ -541,7 +543,7 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
       </section>
 
       <div className="filter-row" role="tablist" aria-label="Разделы админки">
-        {TABS.map((entry) => (
+        {TABS.filter((entry) => entry.id !== 'reset' || user.role === 'super_admin').map((entry) => (
           <button
             key={entry.id}
             type="button"
@@ -1343,6 +1345,8 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
       )}
 
       {tab === 'economy' && <EconomyPanel report={report} />}
+
+      {tab === 'reset' && user.role === 'super_admin' && <ResetPanel />}
 
       {tab === 'awards' && (
         <section className="ultra-card">
