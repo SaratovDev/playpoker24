@@ -81,6 +81,12 @@ export interface HandResult {
   payouts: readonly { playerId: string; amount: number }[];
   /** Карты, которые вскрыты на шоудауне: кому и что показывать. */
   revealed: Record<string, readonly string[]>;
+  /** Оценённые комбинации: по ним показываем победную руку крупно. */
+  ranks: Record<string, { rankClass: string; bestFive: readonly string[] }>;
+  /** Кто забрал банк: ники нужны для баннера шоудауна. */
+  winners: readonly { userId: string; nickname: string; amount: number }[];
+  /** Достижения, открытые в этой раздаче: событие уходит за стол. */
+  awarded: readonly { userId: string; nickname: string; codes: readonly string[] }[];
 }
 
 const runtimes = new Map<string, TableRuntime>();
@@ -1176,9 +1182,19 @@ export class TableRuntime {
 
     // Активность: каждые 50 раздач — билет недели. Начисление идемпотентно.
     // Здесь же проверяем постоянные достижения: один проход по игрокам руки.
+    const awarded: Array<{ userId: string; nickname: string; codes: string[] }> = [];
+
     for (const row of participantRows) {
       await awardActivityTickets(db, row.userId);
-      await awardAchievements(db, row.userId);
+      const codes = await awardAchievements(db, row.userId);
+      if (codes.length > 0) {
+        const player = this.playerOf(row.userId);
+        awarded.push({
+          userId: row.userId,
+          nickname: player?.nickname ?? '',
+          codes,
+        });
+      }
     }
 
     // Турнир: выбывшие получают место и выходят из игры.
@@ -1217,6 +1233,10 @@ export class TableRuntime {
       await finishTournamentIfOver(db, this.table.tournamentId);
     }
 
+    const winnerNicknames = new Map(
+      this.players.map((player) => [player.userId, player.nickname] as const),
+    );
+
     this.lastResult = {
       handId,
       handNumber: this.handNumber,
@@ -1226,6 +1246,13 @@ export class TableRuntime {
       showdown: Boolean(snapshot.hand.showdown),
       payouts: payouts.map((entry) => ({ playerId: entry.playerId, amount: entry.amount })),
       revealed,
+      ranks,
+      winners: payouts.map((entry) => ({
+        userId: entry.playerId,
+        nickname: winnerNicknames.get(entry.playerId) ?? '',
+        amount: entry.amount,
+      })),
+      awarded,
     };
 
     this.manager = undefined;

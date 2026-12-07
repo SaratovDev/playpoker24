@@ -626,6 +626,14 @@ export interface PresenceEntry {
   online: boolean;
 }
 
+export interface AchievementEarnedPayload {
+  tableId: string;
+  handId: string;
+  userId: string;
+  nickname: string;
+  achievements: Array<{ code: string; title: string; tier: string; legend: string }>;
+}
+
 export interface TableStatePayload {
   tableId: string;
   view: ClientTableView;
@@ -641,6 +649,10 @@ export interface TableStatePayload {
     showdown: boolean;
     payouts: readonly { playerId: string; amount: number }[];
     revealed: Record<string, readonly string[]>;
+    /** Оценённые комбинации: по ним показываем победную руку крупно. */
+    ranks: Record<string, { rankClass: string; bestFive: readonly string[] }>;
+    /** Кто забрал банк. */
+    winners: readonly { userId: string; nickname: string; amount: number }[];
   } | null;
 }
 

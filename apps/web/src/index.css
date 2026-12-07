@@ -8531,3 +8531,188 @@ body {
   text-align: center;
   color: #bbb;
 }
+
+/* ==================== ������� � ���������� �� ������ ==================== */
+
+/* �������� ���������� ������� ������ � ����� ����. */
+.showdown-banner {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 18px;
+  transform: translateX(-50%);
+  border: 2px solid #e9d3a0;
+  background: rgba(5, 5, 5, 0.92);
+  text-align: center;
+  animation: showdown-in 220ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+@keyframes showdown-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.showdown-kicker {
+  font-size: 8px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.showdown-rank {
+  font-family: var(--brutal-font);
+  font-size: clamp(18px, 3.2vw, 30px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  color: #e9d3a0;
+  text-shadow: 0 0 18px rgba(233, 211, 160, 0.35);
+}
+
+.showdown-winner {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #41ba41;
+}
+
+.showdown-cards {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.showdown-cards .pcard {
+  transform: scale(0.82);
+  transform-origin: top center;
+  margin-bottom: -14px;
+}
+
+/* ��� ���������� �� ������: ���� ������ ��������. */
+.table-achievement {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(3px);
+  text-align: center;
+  animation: ach-table-in 260ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+@keyframes ach-table-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.table-achievement-glow {
+  position: absolute;
+  width: min(380px, 80vw);
+  height: min(380px, 80vw);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(233, 211, 160, 0.28), transparent 62%);
+  animation: ach-table-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ach-table-pulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+.table-achievement-kicker {
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #e9d3a0;
+}
+
+.table-achievement-title {
+  font-family: var(--brutal-font);
+  font-size: clamp(26px, 7vw, 44px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -1px;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 0 30px rgba(233, 211, 160, 0.45);
+}
+
+.table-achievement-legend {
+  max-width: 320px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #c9c9c9;
+  font-style: italic;
+}
+
+/* ����� ����������: �������� ������. */
+.table-mentions {
+  /* Слева сверху: баннер шоудауна стоит по центру, им нельзя пересекаться. */
+  position: fixed;
+  top: 64px;
+  left: 12px;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.table-mention {
+  padding: 6px 12px;
+  border: 1px solid rgba(233, 211, 160, 0.45);
+  background: rgba(0, 0, 0, 0.8);
+  font-size: 11px;
+  color: #e9d3a0;
+  white-space: nowrap;
+  animation: mention-in 180ms ease both;
+}
+
+@keyframes mention-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showdown-banner,
+  .table-achievement,
+  .table-achievement-glow,
+  .table-mention {
+    animation: none;
+  }
+}

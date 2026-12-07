@@ -8,6 +8,7 @@ import { AppError } from '../lib/errors';
 import { resolveSession, type PublicUser } from '../services/auth';
 import { decideBotAction, type BotContext } from '../services/bot-brain';
 import { getTableRuntime, type TableRuntime } from '../services/table';
+import { ACHIEVEMENTS } from '../services/achievements';
 
 /**
  * Реалтайм: одна комната на стол.
@@ -46,10 +47,13 @@ const STREET_PAUSE_MS: Record<string, number> = {
   turn: 450,
   river: 550,
 };
-const SHOWDOWN_PAUSE_MS = 2_600;
+const SHOWDOWN_PAUSE_MS = 4_000;
 const NEXT_HAND_MS = 1_000;
 
 const lastStageByTable = new Map<string, string>();
+
+/** Раздачи, по которым уже разослали уведомления о достижениях. */
+const announcedAchievements = new Map<string, string>();
 const streetPauseUntil = new Map<string, number>();
 
 /**
@@ -252,6 +256,32 @@ export async function broadcastTable(tableId: string): Promise<void> {
       serverTime: Date.now(),
       lastHand: runtime.lastHandResult ?? null,
     });
+  }
+
+  // Достижения, открытые в раздаче: своё — модалкой, чужое — короткой строкой.
+  const lastHand = runtime.lastHandResult;
+  if (lastHand && lastHand.awarded.length > 0 && announcedAchievements.get(tableId) !== lastHand.handId) {
+    announcedAchievements.set(tableId, lastHand.handId);
+
+    for (const entry of lastHand.awarded) {
+      const achievements = entry.codes.map((code) => {
+        const definition = ACHIEVEMENTS.find((item) => item.code === code);
+        return {
+          code,
+          title: definition?.title ?? code,
+          tier: definition?.tier ?? 'comet',
+          legend: definition?.legend ?? '',
+        };
+      });
+
+      io.to(roomOf(tableId)).emit('achievement:earned', {
+        tableId,
+        handId: lastHand.handId,
+        userId: entry.userId,
+        nickname: entry.nickname,
+        achievements,
+      });
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import {
   type SeatView,
   type TournamentState,
   type TableStatePayload,
+  type AchievementEarnedPayload,
 } from './api';
 import { formatChips } from './format';
 import { TIMING, useAnimatedNumber, useBoardReveal } from './table-timing';
@@ -106,16 +107,16 @@ function actionLabel(action: { type: string; amount: number | null } | null): st
 }
 
 const RANK_LABEL: Record<string, string> = {
-  'high-card': 'HIGH CARD',
-  pair: 'PAIR',
-  'two-pair': 'TWO PAIR',
-  'three-of-a-kind': 'THREE OF A KIND',
-  straight: 'STRAIGHT',
-  flush: 'FLUSH',
-  'full-house': 'FULL HOUSE',
-  'four-of-a-kind': 'FOUR OF A KIND',
-  'straight-flush': 'STRAIGHT FLUSH',
-  'royal-flush': 'ROYAL FLUSH',
+  'high-card': 'СТАРШАЯ КАРТА',
+  pair: 'ПАРА',
+  'two-pair': 'ДВЕ ПАРЫ',
+  'three-of-a-kind': 'СЕТ',
+  straight: 'СТРИТ',
+  flush: 'ФЛЕШ',
+  'full-house': 'ФУЛЛ-ХАУС',
+  'four-of-a-kind': 'КАРЕ',
+  'straight-flush': 'СТРИТ-ФЛЕШ',
+  'royal-flush': 'РОЯЛ-ФЛЕШ',
 };
 
 interface TableScreenProps {
@@ -207,7 +208,31 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
     };
     const onConnectError = (cause: Error): void => setError(cause.message);
 
+    const onAchievement = (payload: AchievementEarnedPayload): void => {
+      if (payload.tableId !== tableId) return;
+      const first = payload.achievements[0];
+      if (!first) return;
+
+      if (payload.userId === user.id) {
+        // Своё достижение показываем модалкой на пять секунд.
+        setMyAchievement(first);
+        window.setTimeout(() => setMyAchievement(null), 5_000);
+        return;
+      }
+
+      // Чужое — короткой строкой за столом.
+      const id = `ach-${payload.handId}-${payload.userId}-${first.code}`;
+      setTableMentions((current) => [
+        ...current.filter((item) => item.id !== id),
+        { id, text: `${payload.nickname}: ${first.title}` },
+      ]);
+      window.setTimeout(() => {
+        setTableMentions((current) => current.filter((item) => item.id !== id));
+      }, 4_000);
+    };
+
     socket.on('table:state', onState);
+    socket.on('achievement:earned', onAchievement);
     socket.on('connect', onConnect);
     socket.on('connect_error', onConnectError);
 
@@ -216,6 +241,7 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
     return () => {
       cancelled = true;
       socket.off('table:state', onState);
+      socket.off('achievement:earned', onAchievement);
       socket.off('connect', onConnect);
       socket.off('connect_error', onConnectError);
       socket.emit('table:leave', { tableId });
@@ -229,6 +255,13 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
   const isLandscape = view?.table.maxSeats === 9;
   const [portrait, setPortrait] = useState(false);
   const [tournamentState, setTournamentState] = useState<TournamentState | null>(null);
+  const [myAchievement, setMyAchievement] = useState<{
+    title: string;
+    tier: string;
+    legend: string;
+  } | null>(null);
+  const [tableMentions, setTableMentions] = useState<Array<{ id: string; text: string }>>([]);
+
   const [finishedResult, setFinishedResult] = useState<{
     place: number | null;
     prize: number;
@@ -607,6 +640,23 @@ const [rebuyLeft, setRebuyLeft] = useState(0);
   const revealed = view?.revealed ?? {};
   const handRanks = view?.handRanks ?? {};
 
+  /**
+   * Победная комбинация крупным планом. Показываем только на шоудауне и
+   * пока итоги раздачи на экране: сервер держит паузу четыре секунды.
+   */
+  const showdownBanner = useMemo(() => {
+    if (!showResults || !state?.lastHand?.showdown) return null;
+    const winner = state.lastHand.winners?.[0];
+    if (!winner) return null;
+    const rank = state.lastHand.ranks?.[winner.userId];
+    return {
+      nickname: winner.nickname,
+      amount: winner.amount,
+      label: rank ? (RANK_LABEL[rank.rankClass] ?? rank.rankClass) : null,
+      cards: rank?.bestFive ?? [],
+    };
+  }, [showResults, state]);
+
   const winnerText = useMemo(() => {
     if (!showResults || !state?.lastHand || !view) return null;
     const parts = [...winners.entries()].map(([playerId, amount]) => {
@@ -628,6 +678,25 @@ const pot = view?.potTotal ?? 0;
         <div className="rotate-overlay">
           <span className="rotate-icon" aria-hidden="true">⟳</span>
           <p>Поверните телефон горизонтально</p>
+        </div>
+      )}
+
+      {myAchievement && (
+        <div className="table-achievement" role="status" aria-live="polite">
+          <div className="table-achievement-glow" aria-hidden="true" />
+          <span className="table-achievement-kicker">Новое достижение</span>
+          <span className="table-achievement-title">{myAchievement.title}</span>
+          <span className="table-achievement-legend">{myAchievement.legend}</span>
+        </div>
+      )}
+
+      {tableMentions.length > 0 && (
+        <div className="table-mentions" aria-live="polite">
+          {tableMentions.map((mention) => (
+            <span key={mention.id} className="table-mention">
+              {mention.text}
+            </span>
+          ))}
         </div>
       )}
 
@@ -821,6 +890,25 @@ const pot = view?.potTotal ?? 0;
           <div className="center-text">
             {winnerText ? <span className="center-win">Банк: {winnerText}</span> : null}
           </div>
+
+          {showdownBanner && (
+            <div className="showdown-banner" aria-live="polite">
+              <span className="showdown-kicker">Шоудаун</span>
+              {showdownBanner.label && (
+                <span className="showdown-rank">{showdownBanner.label}</span>
+              )}
+              <span className="showdown-winner">
+                {showdownBanner.nickname} +{formatChips(showdownBanner.amount)}
+              </span>
+              {showdownBanner.cards.length > 0 && (
+                <div className="showdown-cards">
+                  {showdownBanner.cards.map((card) => (
+                    <PlayingCard key={card} card={card} size="big" />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {view &&
             (() => {
