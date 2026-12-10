@@ -35,6 +35,23 @@ const rebuyTimers = new Map<string, { handle: NodeJS.Timeout; deadline: number }
 /** Таймеры ботов: один на стол, чтобы бот не ходил дважды. */
 const botTimers = new Map<string, { handle: NodeJS.Timeout; key: string }>();
 
+/**
+ * Сторожевые таймеры ботов.
+ *
+ * Раньше они не отменялись после хода: старый сторож срабатывал, когда тот же
+ * бот получал ход на следующей улице, и сбрасывал его фолдом — иногда при
+ * доступном чеке. Держим один сторож на стол и снимаем при ходе.
+ */
+const botWatchdogs = new Map<string, NodeJS.Timeout>();
+
+function clearBotWatchdog(tableId: string): void {
+  const pending = botWatchdogs.get(tableId);
+  if (pending) {
+    clearTimeout(pending);
+    botWatchdogs.delete(tableId);
+  }
+}
+
 /** Паузы: на смену улицы и на показ результата раздачи. */
 /**
  * Темп раздачи на сервере. Должен совпадать с клиентским `table-timing.ts`:
@@ -148,6 +165,18 @@ function scheduleTurnTimer(tableId: string, runtime: TableRuntime): number | nul
   const actor = runtime.currentActor;
   if (!actor) return null;
 
+  // За бота ход не держим: у ботов свой сторож, а общий таймер мог
+  // «догнать» бота на следующей улице и сбросить его в пас.
+  const actorSeat = runtime.seatedPlayers.find((player) => player.userId === actor);
+  if (actorSeat?.isBot) {
+    const existing = turnTimers.get(tableId);
+    if (existing) {
+      clearTimeout(existing.handle);
+      turnTimers.delete(tableId);
+    }
+    return null;
+  }
+
   // Таймер не перезапускаем, если ход у того же игрока: иначе частая
   // рассылка (например, поддержание турнирных столов) бесконечно
   // отодвигала автопас, и офлайн-игрок никогда не получал фолд.
@@ -174,6 +203,15 @@ async function handleTurnTimeout(tableId: string, actor: string): Promise<void> 
   try {
     const runtime = await getTableRuntime(tableId);
     if (!runtime.isHandInProgress || runtime.currentActor !== actor) return;
+
+    // Диагностика: таймаут бота при свободном чеке — значит, он не сходил сам.
+    const timedSeat = runtime.seatedPlayers.find((player) => player.userId === actor);
+    if (timedSeat?.isBot) {
+      const view = runtime.clientView(actor);
+      if (view.actions.some((option) => option.type === 'check')) {
+        console.error('[bot] таймаут при доступном чеке', tableId, actor);
+      }
+    }
 
     const db = await getDb();
 
@@ -342,6 +380,7 @@ async function scheduleBotTurn(tableId: string): Promise<void> {
       clearTimeout(pending.handle);
       botTimers.delete(tableId);
     }
+    clearBotWatchdog(tableId);
   };
 
   if (!runtime.isHandInProgress) {
@@ -394,6 +433,7 @@ async function scheduleBotTurn(tableId: string): Promise<void> {
   if (pending?.key === key) return;
 
   clearPending();
+  clearBotWatchdog(tableId);
 
   const pauseLeft = Math.max(0, (streetPauseUntil.get(tableId) ?? 0) - Date.now());
   const delay = 600 + Math.floor(Math.random() * 700) + pauseLeft;
@@ -409,9 +449,16 @@ async function scheduleBotTurn(tableId: string): Promise<void> {
    * сузил набор действий), через несколько секунд за него играет пас.
    */
   const watchdog = setTimeout(() => {
-    void handleTurnTimeout(tableId, actor);
+    botWatchdogs.delete(tableId);
+    void (async () => {
+      // Ход мог уйти дальше: тогда старый сторож не имеет права фолдить.
+      const fresh = await getTableRuntime(tableId).catch(() => null);
+      if (!fresh || !fresh.isHandInProgress || fresh.currentActor !== actor) return;
+      await handleTurnTimeout(tableId, actor);
+    })();
   }, delay + 6_000);
   watchdog.unref?.();
+  botWatchdogs.set(tableId, watchdog);
 }
 
 async function autoStartHand(tableId: string): Promise<void> {
@@ -438,6 +485,7 @@ async function autoStartHand(tableId: string): Promise<void> {
 }
 
 async function playBotTurn(tableId: string, botId: string): Promise<void> {
+  clearBotWatchdog(tableId);
   try {
     const db = await getDb();
     const runtime = await getTableRuntime(tableId);
@@ -468,6 +516,11 @@ async function playBotTurn(tableId: string, botId: string): Promise<void> {
 
     const action = decideBotAction(context) ?? safeAction(view.actions);
     if (!action) return;
+
+    // Диагностика: фолд при доступном чеке — баг, а не стратегия.
+    if (action.type === 'fold' && view.actions.some((option) => option.type === 'check')) {
+      console.error('[bot] фолд при доступном чеке', tableId, botId);
+    }
 
     try {
       await runtime.act(db, botId, action);
@@ -655,6 +708,8 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
       turnTimers.clear();
       for (const entry of botTimers.values()) clearTimeout(entry.handle);
       botTimers.clear();
+      for (const handle of botWatchdogs.values()) clearTimeout(handle);
+      botWatchdogs.clear();
       await server.close();
       io = undefined;
     },

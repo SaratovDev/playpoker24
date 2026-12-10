@@ -9,6 +9,7 @@ import {
   opensFrom,
   preflopScore,
   type BotContext,
+  type BotOption,
 } from '../services/bot-brain';
 
 /**
@@ -194,6 +195,46 @@ const valueBet = decideBotAction({
   random: () => 0.5,
 });
 check('Ривер с топ-парой: вэлью-бет', valueBet?.type === 'raise', JSON.stringify(valueBet));
+
+// Регрессия: бот никогда не фолдит, если доступен чек.
+{
+  const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'];
+  const suits = ['h', 'd', 'c', 's'];
+  let seed = 42;
+  const rnd = (): number => {
+    seed = (seed * 1103515245 + 12345) % 2_147_483_648;
+    return seed / 2_147_483_648;
+  };
+  const card = (): string => ranks[Math.floor(rnd() * 13)]! + suits[Math.floor(rnd() * 4)]!;
+
+  let badFolds = 0;
+  for (let index = 0; index < 500; index += 1) {
+    const boardLength = [0, 3, 4, 5][Math.floor(rnd() * 4)]!;
+    const board: string[] = [];
+    for (let i = 0; i < boardLength; i += 1) board.push(card());
+
+    const actions: BotOption[] = [{ type: 'fold' }, { type: 'check' }];
+    if (rnd() < 0.6) actions.push({ type: 'call', amount: Math.floor(rnd() * 20) + 1 });
+    if (rnd() < 0.8) actions.push({ type: 'raise', min: 4, max: 400 });
+
+    const action = decideBotAction({
+      holeCards: [card(), card()],
+      board,
+      stage: boardLength === 0 ? 'preflop' : boardLength === 3 ? 'flop' : boardLength === 4 ? 'turn' : 'river',
+      potTotal: Math.floor(rnd() * 100) + 3,
+      bigBlind: 2,
+      stack: 200,
+      opponents: 1 + Math.floor(rnd() * 3),
+      actions,
+      position: (['utg', 'hj', 'co', 'btn', 'sb', 'bb'] as const)[Math.floor(rnd() * 6)]!,
+      random: rnd,
+    });
+
+    if (action?.type === 'fold') badFolds += 1;
+  }
+
+  check('бот не фолдит при доступном чеке', badFolds === 0, `фолдов: ${badFolds}`);
+}
 
 // ------------------------------------------------------- посадка ботов
 const db = await getDb();
