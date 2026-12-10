@@ -3,6 +3,7 @@ import { config, isProduction } from './config';
 import { closeDb } from './db/client';
 import { migrate } from './db/migrate';
 import { attachRealtime, type RealtimeHandle } from './realtime';
+import { syncBotsOnAllCashTables } from './services/table';
 import { startBackupScheduler } from './services/backup-scheduler';
 import { clearServerLock, writeServerLock } from './lib/server-lock';
 
@@ -24,6 +25,9 @@ try {
 
   await app.listen({ host: config.HOST, port: config.PORT });
   realtime = attachRealtime(app);
+
+  // Боты занимают места на пустых кэш-столах сразу после старта.
+  void syncBotsOnAllCashTables().catch(() => undefined);
   app.log.info(
     `club-poker сервер: http://${config.HOST}:${config.PORT}/health — режим ${
       config.DATABASE_URL ? 'PostgreSQL' : 'PGlite'

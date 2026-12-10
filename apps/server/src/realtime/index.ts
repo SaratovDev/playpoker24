@@ -299,14 +299,19 @@ function positionOf(
   seatIndex: number,
   maxSeats: number,
 ): BotContext['position'] {
-  if (dealerSeat === null) return 'middle';
+  if (dealerSeat === null) return 'co';
   const relative = (seatIndex - dealerSeat + maxSeats) % maxSeats;
+
+  if (maxSeats === 2) {
+    return relative === 0 ? 'btn' : 'bb';
+  }
+
   if (relative === 0) return 'btn';
   if (relative === 1) return 'sb';
   if (relative === 2) return 'bb';
-  if (relative === 3) return 'early';
-  if (relative === 4) return 'middle';
-  return 'btn';
+  if (relative === 3) return 'utg';
+  if (relative === 4) return 'hj';
+  return 'co';
 }
 
 /**
@@ -367,7 +372,8 @@ async function scheduleBotTurn(tableId: string): Promise<void> {
   // Ход бота: на турнирных столах боты-заполнители разрешены всегда,
   // в кэше — только по флагу окружения.
   const tournamentTable = runtime.table.kind === 'tournament';
-  if (!tournamentTable && process.env.BOTS_ENABLED !== 'true') {
+  // Боты в кэше включены по умолчанию; выключить можно флагом BOTS_ENABLED=false.
+  if (!tournamentTable && process.env.BOTS_ENABLED === 'false') {
     clearPending();
     return;
   }
@@ -453,6 +459,10 @@ async function playBotTurn(tableId: string, botId: string): Promise<void> {
       bigBlind: view.table.bigBlind,
       stack: seat.stack,
       actions: view.actions,
+      // Живые соперники в раздаче: бот не блефует против двоих и больше.
+      opponents: view.seats.filter(
+        (entry) => entry.userId !== null && entry.userId !== botId && !entry.isFolded,
+      ).length,
       position: positionOf(view.dealerSeat, seat.seatIndex, view.table.maxSeats),
     };
 

@@ -278,6 +278,15 @@ export class TableRuntime {
 
     const runtime = new TableRuntime(table as TableRow, players);
     runtimes.set(tableId, runtime);
+
+    // Пустой кэш-стол сразу занимают боты: клуб не выглядит мёртвым,
+    // а одинокому игроку не приходится ждать загрузки.
+    try {
+      await runtime.syncBots(db);
+    } catch {
+      // Боты — не критичная часть: без них стол продолжает работать.
+    }
+
     return runtime;
   }
 
@@ -714,46 +723,43 @@ export class TableRuntime {
    * Как только второй человек сел — боты уходят целиком.
    */
   async syncBots(db: Db): Promise<void> {
-    // Боты выключены по умолчанию: играют только живые люди.
+    // Боты — фон для одинокого игрока: заполняют три места, пока людей меньше
+    // двух. Как только за столом двое живых, боты уходят, чтобы не мешать.
     if (this.isHandInProgress) return;
 
-    // Турнирные столы ботами не управляем: там бот — это соперник в тесте.
+    // Турнирные столы ботами не управляем: там бот — соперник в тесте.
     if (this.table.kind === 'tournament') return;
 
-    // Боты выключены: убираем всех, кто ещё сидит с прошлых раздач.
-    if (process.env.BOTS_ENABLED !== 'true') {
+    // Явный флаг для отладки и автотестов: BOTS_ENABLED=false убирает ботов.
+    if (process.env.BOTS_ENABLED === 'false') {
       for (const bot of this.players.filter((player) => player.isBot)) {
         await this.removeSeat(db, bot.userId);
       }
       return;
     }
 
-    if (this.humanCount >= 2) {
-      for (const bot of this.players.filter((player) => player.isBot)) {
-        await this.removeSeat(db, bot.userId);
-      }
-      return;
-    }
+    // Оставляем человеку место даже за коротким столом: иначе пустой
+    // хедз-ап с двумя ботами выглядит полным и сесть некуда.
+    const freeSeatForHuman = this.humanCount === 0 ? 1 : 0;
+    const desiredBots =
+      this.humanCount >= 2
+        ? 0
+        : Math.min(3, this.table.maxSeats - this.humanCount - freeSeatForHuman);
 
-    /**
-     * Меньше двух людей: одно место держим свободным, чтобы второй игрок
-     * сел мгновенно и не пришлось выдёргивать бота из идущей руки.
-     * Лишних ботов убираем — иначе стол окажется занят ботами целиком.
-     */
-    const target = this.table.maxSeats - 1;
-
-    while (this.players.length > target) {
+    // Лишних убираем с конца, чтобы места освобождались ровно.
+    while (this.players.filter((player) => player.isBot).length > desiredBots) {
       const bot = [...this.players].reverse().find((player) => player.isBot);
       if (!bot) break;
       await this.removeSeat(db, bot.userId);
     }
 
-    if (this.players.length >= target) return;
+    if (this.players.filter((player) => player.isBot).length >= desiredBots) return;
 
     const botIds = await ensureBots(db);
     for (const botId of botIds) {
-      if (this.players.length >= target) break;
+      if (this.players.filter((player) => player.isBot).length >= desiredBots) break;
       if (this.players.some((player) => player.userId === botId)) continue;
+      if (this.players.length >= this.table.maxSeats) break;
       await this.sitBot(db, botId, this.table.bigBlind * 100);
     }
   }
@@ -1597,6 +1603,29 @@ export interface ClientTableView {
 }
 
 /** Загруженный стол по идентификатору (с кешем в памяти процесса). */
+/**
+ * Заполнить ботом все открытые кэш-столы.
+ *
+ * Вызывается на старте сервера и после очистки столов: лобби не должно
+ * показывать пустые столы, пока боты занимают места только по запросу.
+ */
+export async function syncBotsOnAllCashTables(): Promise<void> {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: pokerTables.id })
+    .from(pokerTables)
+    .where(and(eq(pokerTables.kind, 'cash'), eq(pokerTables.status, 'open')));
+
+  for (const row of rows) {
+    try {
+      const runtime = await getTableRuntime(row.id);
+      await runtime.syncBots(db);
+    } catch {
+      // Один сломанный стол не мешает остальным.
+    }
+  }
+}
+
 export async function getTableRuntime(tableId: string): Promise<TableRuntime> {
   const db = await getDb();
   return TableRuntime.load(db, tableId);

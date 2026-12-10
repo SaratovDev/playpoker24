@@ -31,7 +31,8 @@
     "seed": "tsx src/scripts/seed-demo.ts",
     "table:clear": "tsx src/scripts/clear-tables.ts",
     "test:sounds": "tsx src/scripts/test-sounds.ts",
-    "test:reset": "tsx src/scripts/test-reset.ts"
+    "test:reset": "tsx src/scripts/test-reset.ts",
+    "test:bots": "tsx src/scripts/test-bots.ts"
   },
   "dependencies": {
     "@club/engine": "workspace:*",
