@@ -108,7 +108,7 @@ export async function resetHandStats(
   // TRUNCATE не вызывает построчные триггеры append-only: история удаляется
   // осознанно, по команде супер-админа, а не случайной правкой.
   await db.execute(sql`
-    truncate table hand_events, rake_entries, knockouts, hand_players, hands, rating_awards
+    truncate table hand_events, rake_entries, knockouts, hand_players, hands, rating_awards, bot_stats
     restart identity cascade
   `);
   await db.execute(sql`delete from table_seats`);
@@ -159,7 +159,7 @@ export async function resetEverything(
       hand_events, rake_entries, knockouts, hand_players, hands,
       rating_awards, achievements, ticket_entries, shop_purchases,
       cup_holders, invites, table_seats, table_waitlist,
-      ledger_entries
+      ledger_entries, bot_stats, bot_wallets
     restart identity cascade
   `);
 

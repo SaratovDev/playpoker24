@@ -15,13 +15,21 @@ import { hashPassword } from '../lib/password';
 export const BOT_NICKNAMES = ['Агрессор', 'Луна', 'Тайфун', 'Сова', 'Рысь'] as const;
 
 export async function ensureBots(db: Db): Promise<string[]> {
+  // Ищем по нику среди всех: ник может быть занят человеком, и тогда
+  // второго такого же бота не создаём (иначе падает уникальный индекс).
   const existing = await db
-    .select({ id: users.id, nickname: users.nickname })
-    .from(users)
-    .where(eq(users.isBot, true));
+    .select({ id: users.id, nickname: users.nickname, isBot: users.isBot })
+    .from(users);
 
-  const byName = new Map(existing.map((row) => [row.nickname, row.id]));
-  const missing = BOT_NICKNAMES.filter((nickname) => !byName.has(nickname));
+  const byName = new Map(
+    existing
+      .filter((row) => row.isBot)
+      .map((row) => [row.nickname, row.id]),
+  );
+  const taken = new Set(existing.map((row) => row.nickname));
+  const missing = BOT_NICKNAMES.filter(
+    (nickname) => !byName.has(nickname) && !taken.has(nickname),
+  );
 
   if (missing.length > 0) {
     const passwordHash = await hashPassword(randomUUID());

@@ -46,9 +46,13 @@ export async function liveMetrics(db: Db): Promise<LiveMetrics> {
     // Кто сидит и с каким стеком.
     db.execute(sql`
       select count(*)::int as seated,
-             coalesce(sum(stack), 0)::int as chips
-        from table_seats
-        where status = 'occupied'
+             coalesce(sum(s.stack), 0)::int as chips
+        from table_seats s
+        join users u on u.id = s.user_id
+        join tables t on t.id = s.table_id
+       where s.status = 'occupied'
+         and coalesce(u.is_bot, false) = false
+         and t.is_bot_table = false
     `),
 
     // Активность: раздачи за сутки, за час и рейк за сутки.
@@ -58,13 +62,19 @@ export async function liveMetrics(db: Db): Promise<LiveMetrics> {
         count(*) filter (where h.ended_at >= now() - interval '1 hour')::int as hands_hour,
         count(*) filter (where h.ended_at >= now() - interval '15 minutes')::int as hands_quarter
         from hands h
+        join tables t on t.id = h.table_id
        where h.ended_at is not null
+         and t.is_bot_table = false
     `),
 
     db.execute(sql`
       select count(*)::int as open,
              count(*) filter (where exists (
-               select 1 from table_seats s where s.table_id = t.id and s.status = 'occupied'
+               select 1 from table_seats s
+                 join users u on u.id = s.user_id
+                where s.table_id = t.id
+                  and s.status = 'occupied'
+                  and coalesce(u.is_bot, false) = false
              ))::int as active
         from tables t
        where t.status = 'open'
@@ -83,6 +93,7 @@ export async function liveMetrics(db: Db): Promise<LiveMetrics> {
           from hands h
           join tables t on t.id = h.table_id
          where h.ended_at >= date_trunc('day', now())
+           and t.is_bot_table = false
       )
       select today.pot,
              today.table_name,

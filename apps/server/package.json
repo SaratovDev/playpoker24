@@ -32,7 +32,8 @@
     "table:clear": "tsx src/scripts/clear-tables.ts",
     "test:sounds": "tsx src/scripts/test-sounds.ts",
     "test:reset": "tsx src/scripts/test-reset.ts",
-    "test:bots": "tsx src/scripts/test-bots.ts"
+    "test:bots": "tsx src/scripts/test-bots.ts",
+    "test:arena": "tsx src/scripts/test-arena.ts"
   },
   "dependencies": {
     "@club/engine": "workspace:*",

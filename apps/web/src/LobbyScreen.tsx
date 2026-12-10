@@ -16,6 +16,7 @@ const MAX_BB = 150;
 function BuyinModal({
   table,
   balance,
+  fake,
   busy,
   error,
   onCancel,
@@ -23,6 +24,8 @@ function BuyinModal({
 }: {
   table: TableSummary;
   balance: number | null;
+  /** Фейковые фишки: за ИИ-столом кошелёк не тратится. */
+  fake?: boolean;
   busy: boolean;
   error: string | null;
   onCancel: () => void;
@@ -74,7 +77,12 @@ function BuyinModal({
           Допустимо {formatChips(min)}–{formatChips(max)} фишек · это {MIN_BB}–{MAX_BB} ББ
           {bb > 0 ? ` · выбрано ${bb} ББ` : ''}
         </p>
-        {balance !== null && <p className="buyin-hint is-dim">На балансе {formatChips(balance)} фишек</p>}
+        {balance !== null && (
+          <p className="buyin-hint is-dim">
+            {fake ? 'Фейковый баланс: ' : 'На балансе '}
+            {formatChips(balance)} фишек
+          </p>
+        )}
         {balance !== null && numeric > balance && (
           <p className="buyin-error">Недостаточно фишек для такой закупки</p>
         )}
@@ -103,6 +111,7 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
   const [tables, setTables] = useState<TableSummary[] | null>(null);
   const [myTables, setMyTables] = useState<MyTableSummary[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
+  const [botBalance, setBotBalance] = useState<number | null>(null);
   const [buyinFor, setBuyinFor] = useState<TableSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +130,13 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось загрузить столы');
     }
+  }, []);
+
+  useEffect(() => {
+    void api
+      .getBotWallet()
+      .then((response) => setBotBalance(response.wallet.balance))
+      .catch(() => setBotBalance(null));
   }, []);
 
   useEffect(() => {
@@ -204,7 +220,7 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
               <div className="table-card-head">
                 <span className="table-card-name">{table.name}</span>
                 <span className="table-card-kind">
-                  {table.maxSeats === 2 ? 'Heads-Up' : `${table.maxSeats}-max`}
+                  {table.isBotTable ? 'ИИ · фейковые фишки' : table.maxSeats === 2 ? 'Heads-Up' : `${table.maxSeats}-max`}
                 </span>
               </div>
 
@@ -260,7 +276,8 @@ export function LobbyScreen({ user, onEnter, onOpenPublic }: LobbyScreenProps): 
       {buyinFor && (
         <BuyinModal
           table={buyinFor}
-          balance={balance}
+          balance={buyinFor.isBotTable ? botBalance : balance}
+          fake={buyinFor.isBotTable}
           busy={busy}
           error={modalError}
           onCancel={() => setBuyinFor(null)}

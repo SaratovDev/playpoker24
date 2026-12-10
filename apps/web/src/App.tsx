@@ -228,7 +228,11 @@ const goTab = useCallback((tab: TabKey): void => nav({ kind: 'tab', tab }), [nav
   return (
     <>
       {route.kind === 'tab' && route.tab === 'tournaments' && <TournamentsScreen />}
-      {route.kind === 'tab' && route.tab === 'rating' && <RatingScreen user={user} onOpenPublic={(nickname) => nav({ kind: 'public', nickname })} />}
+      {route.kind === 'tab' && route.tab === 'rating' && <RatingScreen
+        user={user}
+        onOpenPublic={(nickname) => nav({ kind: 'public', nickname })}
+        onOpenLobby={() => nav({ kind: 'tab', tab: 'cash' })}
+      />}
 
       {route.kind === 'tab' && route.tab === 'shop' && (
           <ShopScreen user={user} />

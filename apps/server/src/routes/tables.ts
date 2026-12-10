@@ -164,6 +164,7 @@ export async function tableRoutes(app: FastifyInstance): Promise<void> {
         minBuyin: table.minBuyin,
         maxBuyin: table.maxBuyin,
         maxSeats: table.maxSeats,
+        isBotTable: table.isBotTable,
         seated: seats.filter((seat) => seat.tableId === table.id).length,
         players: (playersByTable.get(table.id) ?? [])
           .sort((left, right) => left.seatIndex - right.seatIndex)

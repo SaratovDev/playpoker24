@@ -32,6 +32,12 @@ import { inArray } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { shuffledDeck } from './random';
 import { ensureBots } from './bots';
+import {
+  creditBotChips,
+  debitBotChips,
+  getBotWallet,
+  recordBotHand,
+} from './bot-bank';
 import { credit, debit, getWallet } from './wallet';
 
 /**
@@ -59,6 +65,8 @@ export interface TableRow {
   status: string;
   kind: string;
   tournamentId: string | null;
+  /** Стол против ИИ: играют на фейковые фишки. */
+  isBotTable: boolean;
 }
 
 export interface SeatedPlayer {
@@ -386,14 +394,19 @@ export class TableRuntime {
       );
     }
 
-    await debit(db, {
-      userId,
-      amount,
-      reason: 'buyin',
-      refType: 'table',
-      refId: this.table.id,
-      note: `бай-ин за стол ${this.table.smallBlind}/${this.table.bigBlind}`,
-    });
+    if (this.table.isBotTable) {
+      // Игра против ИИ: отдельные фейковые фишки, кошелёк не трогаем.
+      await debitBotChips(db, userId, amount);
+    } else {
+      await debit(db, {
+        userId,
+        amount,
+        reason: 'buyin',
+        refType: 'table',
+        refId: this.table.id,
+        note: `бай-ин за стол ${this.table.smallBlind}/${this.table.bigBlind}`,
+      });
+    }
 
     const nicknameRows = await db
       .select({ nickname: users.nickname, role: users.role })
@@ -466,8 +479,10 @@ export class TableRuntime {
       // Сидаут и «выход» — это осознанное решение, докупку не предлагаем.
       if (player.status !== 'occupied') continue;
 
-      const wallet = await getWallet(db, player.userId);
-      if (wallet.balance < this.table.minBuyin) {
+      const balance = this.table.isBotTable
+        ? (await getBotWallet(db, player.userId)).balance
+        : (await getWallet(db, player.userId)).balance;
+      if (balance < this.table.minBuyin) {
         this.rebuyDeadlines.delete(player.userId);
         await this.removeSeat(db, player.userId);
         continue;
@@ -515,14 +530,18 @@ export class TableRuntime {
       );
     }
 
-    await debit(db, {
-      userId,
-      amount,
-      reason: 'buyin',
-      refType: 'table',
-      refId: this.table.id,
-      note: 'докупка за столом',
-    });
+    if (this.table.isBotTable) {
+      await debitBotChips(db, userId, amount);
+    } else {
+      await debit(db, {
+        userId,
+        amount,
+        reason: 'buyin',
+        refType: 'table',
+        refId: this.table.id,
+        note: 'докупка за столом',
+      });
+    }
 
     player.stack += amount;
     await db
@@ -653,14 +672,18 @@ export class TableRuntime {
     this.players = this.players.filter((entry) => entry.userId !== userId);
 
     if (player.stack > 0) {
-      await credit(db, {
-        userId,
-        amount: player.stack,
-        reason: 'cashout',
-        refType: 'table',
-        refId: this.table.id,
-        note: 'выход из-за стола',
-      });
+      if (this.table.isBotTable) {
+        await creditBotChips(db, userId, player.stack);
+      } else {
+        await credit(db, {
+          userId,
+          amount: player.stack,
+          reason: 'cashout',
+          refType: 'table',
+          refId: this.table.id,
+          note: 'выход из-за стола',
+        });
+      }
     }
 
     // Человек ушёл — боты снова занимают пустые места.
@@ -1069,7 +1092,8 @@ export class TableRuntime {
     const payouts = snapshot.hand.payouts?.entries ?? [];
     const pot = payouts.reduce((sum, entry) => sum + entry.amount, 0);
     const sawFlop = Boolean(snapshot.cards.community.flop);
-    const rake = computeRake(pot, this.table.bigBlind, sawFlop);
+    // За ИИ-столом рейка нет: фишки фейковые и не уходят в экономику клуба.
+    const rake = this.table.isBotTable ? 0 : computeRake(pot, this.table.bigBlind, sawFlop);
 
     // Кто вскрылся: движок перечисляет оценённые руки на шоудауне.
     const showdownIds = new Set(
@@ -1129,6 +1153,7 @@ export class TableRuntime {
       .where(eq(hands.id, handId));
 
     // Журнал рейка: фиксируем каждую раздачу, даже если рейк нулевой.
+    if (!this.table.isBotTable) {
     const cap = RAKE_CAP_BB * this.table.bigBlind;
     await db
       .insert(rakeEntries)
@@ -1143,6 +1168,7 @@ export class TableRuntime {
         sawFlop,
       })
       .onConflictDoNothing();
+    }
 
     for (const player of this.players) {
       await db
@@ -1170,7 +1196,7 @@ export class TableRuntime {
         };
       });
 
-    if (participantRows.length > 0) {
+    if (participantRows.length > 0 && !this.table.isBotTable) {
       await db.insert(handPlayers).values(participantRows).onConflictDoNothing();
     }
 
@@ -1186,7 +1212,7 @@ export class TableRuntime {
       (player) => !player.isBot && player.stack === 0 && (this.handStartStacks.get(player.userId) ?? 0) > 0,
     );
 
-    if (busted.length > 0 && payouts.length > 0) {
+    if (busted.length > 0 && payouts.length > 0 && !this.table.isBotTable) {
       const knockoutWinner = [...payouts].sort((left, right) => right.amount - left.amount)[0];
       const rows = busted
         .filter((victim) => victim.userId !== knockoutWinner?.playerId)
@@ -1205,7 +1231,17 @@ export class TableRuntime {
     // Здесь же проверяем постоянные достижения: один проход по игрокам руки.
     const awarded: Array<{ userId: string; nickname: string; codes: string[] }> = [];
 
-    for (const row of participantRows) {
+    if (this.table.isBotTable) {
+      // Отдельная статистика: руки, победы и чистый результат в фейковых фишках.
+      for (const player of this.players) {
+        if (player.isBot) continue;
+        const start = this.handStartStacks.get(player.userId);
+        if (start === undefined) continue;
+        await recordBotHand(db, player.userId, player.stack - start);
+      }
+    }
+
+    for (const row of this.table.isBotTable ? [] : participantRows) {
       await awardActivityTickets(db, row.userId);
       const codes = await awardAchievements(db, row.userId);
       if (codes.length > 0) {

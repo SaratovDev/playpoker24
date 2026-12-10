@@ -138,6 +138,8 @@ export const pokerTables = pgTable('tables', {
   maxSeats: integer('max_seats').notNull().default(6),
   status: text('status').notNull().default('open'),
   kind: text('kind').notNull().default('cash'),
+  /** Стол против ИИ: играют на фейковые фишки. */
+  isBotTable: boolean('is_bot_table').notNull().default(false),
   tournamentId: uuid('tournament_id').references(() => tournaments.id, { onDelete: 'cascade' }),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
@@ -488,3 +490,24 @@ export const shopPurchases = pgTable(
   },
   (t) => [index('shop_purchases_user_idx').on(t.userId, t.createdAt)],
 );
+
+/** Баланс фейковых фишек для игры против ИИ. */
+export const botWallets = pgTable('bot_wallets', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  balance: bigint('balance', { mode: 'number' }).notNull().default(500),
+  lastClaimAt: ts('last_claim_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Статистика игры против ИИ. */
+export const botStats = pgTable('bot_stats', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  hands: integer('hands').notNull().default(0),
+  wins: integer('wins').notNull().default(0),
+  net: bigint('net', { mode: 'number' }).notNull().default(0),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});

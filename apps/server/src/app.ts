@@ -14,6 +14,7 @@ import { profileRoutes } from './routes/profile';
 import { ratingRoutes } from './routes/rating';
 import { shopRoutes } from './routes/shop';
 import { ticketRoutes } from './routes/tickets';
+import { botRoutes } from './routes/bot';
 import { walletRoutes } from './routes/wallet';
 import { liveRoutes } from './routes/live';
 
@@ -92,6 +93,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(healthRoutes);
+  await app.register(botRoutes);
   await app.register(authRoutes);
 await app.register(handRoutes);
 await app.register(tournamentRoutes);

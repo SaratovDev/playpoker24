@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type HallOfFameWeek, type PublicUser, type RatingResult } from './api';
 import { formatChips } from './format';
 import { useAnimatedNumber } from './table-timing';
+import { BotArena } from './BotArena';
 
 interface RatingScreenProps {
   user: PublicUser;
   onOpenPublic: (nickname: string) => void;
+  onOpenLobby: () => void;
 }
 
 /**
@@ -15,7 +17,8 @@ interface RatingScreenProps {
  * (Week #1, Week #2 …). В недельном зачёте участвуют только игроки
  * с 100+ раздачами: за пять раздач «лучший винрейт» ничего не значит.
  */
-export function RatingScreen({ user, onOpenPublic }: RatingScreenProps): React.JSX.Element {
+export function RatingScreen({ user, onOpenPublic, onOpenLobby }: RatingScreenProps): React.JSX.Element {
+  const [arena, setArena] = useState(false);
   const [period, setPeriod] = useState<'all' | number>('all');
   const [rating, setRating] = useState<RatingResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,10 +86,21 @@ const [busy, setBusy] = useState(false);
   const weeks = rating?.weeks ?? [];
   const currentWeek = weeks.find((week) => week.current)?.number;
 
+  if (arena) {
+    return <BotArena onBack={() => setArena(false)} onOpenLobby={onOpenLobby} />;
+  }
+
   return (
     <main className="rating-page">
       <header className="rating-head">
         <h1 className="rating-title">Рейтинг</h1>
+        <button
+          type="button"
+          className="rating-arena-link"
+          onClick={() => setArena(true)}
+        >
+          Игра против ИИ →
+        </button>
       </header>
 
       {period === 'all' && (rating?.cups ?? []).length > 0 && (

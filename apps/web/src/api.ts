@@ -579,6 +579,8 @@ export interface TableSummary {
   minBuyin: number;
   maxBuyin: number;
   maxSeats: number;
+  /** Стол против ИИ: играют на фейковые фишки. */
+  isBotTable: boolean;
   seated: number;
   waitlist: number;
   myWaitlistPosition: number | null;
@@ -829,6 +831,15 @@ export const api = {
 
   markAchievementsSeen: () =>
     request<{ ok: boolean }>('/api/achievements/seen', { method: 'POST' }),
+
+  getBotWallet: () =>
+    request<{ wallet: BotWallet; stats: BotStats }>('/api/bot/wallet'),
+
+  claimBotChips: () =>
+    request<{ wallet: BotWallet; stats: BotStats }>('/api/bot/claim', { method: 'POST' }),
+
+  getBotLeaderboard: () =>
+    request<{ rows: BotLeaderRow[]; me: BotArenaMe }>('/api/bot/leaderboard'),
 
   getRating: (period: 'all' | number = 'all') =>
     request<RatingResult>(`/api/rating?period=${period}`),
@@ -1109,3 +1120,35 @@ export const api = {
   startHand: (tableId: string) =>
     request<{ ok: boolean }>(`/api/tables/${tableId}/start`, { method: 'POST' }),
 };
+
+
+/** Фейковые фишки для игры против ИИ. */
+export interface BotWallet {
+  balance: number;
+  lastClaimAt: string;
+  canClaim: boolean;
+}
+
+export interface BotStats {
+  hands: number;
+  wins: number;
+  net: number;
+}
+
+export interface BotLeaderRow {
+  userId: string;
+  nickname: string;
+  hands: number;
+  wins: number;
+  net: number;
+}
+
+export interface BotArenaMe {
+  nickname: string;
+  hands: number;
+  wins: number;
+  net: number;
+  balance: number;
+  canClaim: boolean;
+  rank: number | null;
+}
