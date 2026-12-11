@@ -429,6 +429,9 @@ export interface TournamentSummary {
   startingStack: number;
   startsAt: string | null;
   levelSeconds: number;
+  breakAfterLevel?: number;
+  breakSeconds?: number;
+  payoutStructure?: Array<{ place: number; percent: number }>;
   rebuysAllowed: number;
   rakePercent: number;
   lateRegUntilLevel: number;
@@ -449,6 +452,9 @@ export interface AdminTournamentRow {
   rebuysAllowed: number;
   rakePercent: number;
   levelSeconds: number;
+  breakAfterLevel?: number;
+  breakSeconds?: number;
+  payoutStructure?: Array<{ place: number; percent: number }>;
   maxEntries: number | null;
   entries: number;
 }
@@ -524,6 +530,9 @@ export interface CreateTournamentInput {
   buyin: number;
   startingStack: number;
   levelSeconds: number;
+  breakAfterLevel?: number;
+  breakSeconds?: number;
+  payoutStructure?: Array<{ place: number; percent: number }>;
   rebuysAllowed: number;
   rakePercent: number;
   lateRegUntilLevel: number;

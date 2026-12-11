@@ -271,6 +271,10 @@ export const tournaments = pgTable('tournaments', {
   rebuysAllowed: integer('rebuys_allowed').notNull().default(0),
   rakePercent: integer('rake_percent').notNull().default(20),
   levelSeconds: integer('level_seconds').notNull().default(600),
+  /** После какого уровня перерыв; 0 — без перерыва. */
+  breakAfterLevel: integer('break_after_level').notNull().default(6),
+  /** Длительность перерыва в секундах. */
+  breakSeconds: integer('break_seconds').notNull().default(600),
   hidden: boolean('hidden').notNull().default(false),
   clockStartedAt: ts('clock_started_at'),
   maxEntries: integer('max_entries'),

@@ -21,6 +21,8 @@ export interface TournamentRow {
   buyin: number;
   startingStack: number;
   levelSeconds: number;
+  breakAfterLevel: number;
+  breakSeconds: number;
   rebuysAllowed: number;
   blindStructure: unknown;
 }
@@ -148,8 +150,8 @@ export async function startTournamentNow(
       bigBlind: level.bigBlind,
       ante: level.ante ?? 0,
     })),
-    breakAfterLevel: 6,
-    breakSeconds: 600,
+    breakAfterLevel: tournament.breakAfterLevel,
+    breakSeconds: tournament.breakSeconds,
   });
 
   await db

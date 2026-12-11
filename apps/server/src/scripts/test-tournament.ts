@@ -6,7 +6,7 @@ import { migrate } from '../db/migrate';
 import { pokerTables, tableSeats, tournamentEntries, tournaments } from '../db/schema';
 import { createUserWithRole, loginUser } from '../services/auth';
 import { credit, getWallet } from '../services/wallet';
-import { startClock, levelAt } from '../services/tournament-clock';
+import { currentLevel, levelAt, startClock } from '../services/tournament-clock';
 import {
   eliminatePlayers,
   finishTournamentIfOver,
@@ -362,6 +362,8 @@ async function main(): Promise<void> {
         startingStack: 1_000,
         levelSeconds: 60,
         rebuysAllowed: 0,
+        breakAfterLevel: 6,
+        breakSeconds: 600,
         blindStructure: [
           { level: 1, smallBlind: 5, bigBlind: 10 },
           { level: 2, smallBlind: 10, bigBlind: 20 },
@@ -526,6 +528,8 @@ async function main(): Promise<void> {
         startingStack: 1_000,
         levelSeconds: 60,
         rebuysAllowed: 0,
+        breakAfterLevel: 6,
+        breakSeconds: 600,
         blindStructure: [
           { level: 1, smallBlind: 5, bigBlind: 10 },
           { level: 2, smallBlind: 10, bigBlind: 20 },
@@ -612,7 +616,135 @@ async function main(): Promise<void> {
       }
     }
 
-    // 15. Турнир с одним игроком не стартует.
+    // 15. Настраиваемые перерывы и выплаты.
+    {
+      const customCreated = await app.inject({
+        method: 'POST',
+        url: '/api/admin/tournaments',
+        cookies: cookies.admin,
+        payload: {
+          name: `Настройки ${stamp}`,
+          buyin: 100,
+          startingStack: 1_000,
+          status: 'registration',
+          levelSeconds: 60,
+          breakAfterLevel: 2,
+          breakSeconds: 60,
+          rakePercent: 10,
+          rebuysAllowed: 0,
+          payoutStructure: [
+            { place: 1, percent: 60 },
+            { place: 2, percent: 25 },
+            { place: 3, percent: 15 },
+          ],
+          levels: [
+            { level: 1, smallBlind: 5, bigBlind: 10 },
+            { level: 2, smallBlind: 10, bigBlind: 20 },
+            { level: 3, smallBlind: 20, bigBlind: 40 },
+          ],
+        },
+      });
+      const customId = (bodyOf(customCreated).tournament as { id?: string } | undefined)?.id;
+
+      check('турнир с настройками создан', customCreated.statusCode === 201, `HTTP ${customCreated.statusCode}`);
+
+      if (customId) {
+        const [customRow] = await db
+          .select({
+            breakAfterLevel: tournaments.breakAfterLevel,
+            breakSeconds: tournaments.breakSeconds,
+            payout: tournaments.payoutStructure,
+          })
+          .from(tournaments)
+          .where(eq(tournaments.id, customId));
+        check(
+          'перерыв сохранён',
+          customRow?.breakAfterLevel === 2 && customRow?.breakSeconds === 60,
+          `${customRow?.breakAfterLevel}/${customRow?.breakSeconds}`,
+        );
+
+        // Ускоряем уровни, чтобы дождаться перерыва.
+        await db.update(tournaments).set({ levelSeconds: 1 }).where(eq(tournaments.id, customId));
+
+        for (const key of ['a', 'b', 'c'] as const) {
+          await app.inject({
+            method: 'POST',
+            url: `/api/tournaments/${customId}/register`,
+            cookies: cookies[key],
+          });
+        }
+
+        await app.inject({
+          method: 'POST',
+          url: `/api/admin/tournaments/${customId}/start`,
+          cookies: cookies.admin,
+        });
+
+        await new Promise((resolve) => setTimeout(resolve, 2_300));
+
+        const level = currentLevel(customId);
+        check(
+          'перерыв наступает после 2-го уровня',
+          level?.onBreak === true && level?.level === 2,
+          `уровень ${level?.level}, перерыв ${level?.onBreak}, осталось ${level?.secondsLeft}`,
+        );
+
+        const prizes = await app.inject({
+          method: 'GET',
+          url: `/api/tournaments/${customId}/overview`,
+          cookies: cookies.a,
+        });
+        const prizeBody = bodyOf(prizes) as {
+          prizes?: Array<{ place: number; amount: number }>;
+          fund?: number;
+          prizePool?: number;
+        };
+        check(
+          'выплаты 60/25/15 в фонде',
+          prizeBody.fund === 300 &&
+            prizeBody.prizes?.find((row) => row.place === 1)?.amount === 162 &&
+            prizeBody.prizes?.find((row) => row.place === 2)?.amount === 67,
+          JSON.stringify(prizeBody.prizes),
+        );
+
+        const badPayout = await app.inject({
+          method: 'POST',
+          url: '/api/admin/tournaments',
+          cookies: cookies.admin,
+          payload: {
+            name: `Плохие выплаты ${stamp}`,
+            buyin: 100,
+            startingStack: 1_000,
+            status: 'registration',
+            levelSeconds: 60,
+            payoutStructure: [
+              { place: 1, percent: 80 },
+              { place: 2, percent: 50 },
+            ],
+            levels: [
+              { level: 1, smallBlind: 5, bigBlind: 10 },
+              { level: 2, smallBlind: 10, bigBlind: 20 },
+            ],
+          },
+        });
+        check('сумма выплат больше 100 отклонена', badPayout.statusCode === 400, `HTTP ${badPayout.statusCode}`);
+
+        const customTables = await db
+          .select({ id: pokerTables.id })
+          .from(pokerTables)
+          .where(eq(pokerTables.tournamentId, customId));
+        for (const table of customTables) {
+          await db.execute(`delete from table_seats where table_id = '${table.id}'`);
+          await db.execute(`delete from hands where table_id = '${table.id}'`);
+          await db.delete(pokerTables).where(eq(pokerTables.id, table.id));
+        }
+        await db.delete(tournamentEntries).where(eq(tournamentEntries.tournamentId, customId));
+        await db.delete(tournaments).where(eq(tournaments.id, customId));
+      }
+    }
+
+    // 16. Турнир с одним игроком не стартует.
+
 
     const soloCreated = await app.inject({
       method: 'POST',

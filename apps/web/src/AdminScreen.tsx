@@ -106,6 +106,9 @@ export function AdminScreen({ user, onBack }: AdminScreenProps): React.JSX.Eleme
   const [createStatus, setCreateStatus] = useState('registration');
   const [createStartsAt, setCreateStartsAt] = useState('');
   const [createMax, setCreateMax] = useState('');
+  const [createBreakAfter, setCreateBreakAfter] = useState('6');
+  const [createBreakMinutes, setCreateBreakMinutes] = useState('10');
+  const [createPayout, setCreatePayout] = useState('50/30/20');
   const [players, setPlayers] = useState<AdminPlayerRow[] | null>(null);
   const [search, setSearch] = useState('');
   const [invites, setInvites] = useState<InviteRow[] | null>(null);
@@ -561,6 +564,13 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
         buyin: Number(createBuyin) || 250,
         startingStack: Number(createStack) || 20000,
         levelSeconds: (Number(createMinutes) || 5) * 60,
+        breakAfterLevel: Number(createBreakAfter) || 0,
+        breakSeconds: (Number(createBreakMinutes) || 0) * 60,
+        payoutStructure: createPayout
+          .split('/')
+          .map((part) => Number(part.trim()))
+          .filter((percent) => Number.isFinite(percent) && percent > 0)
+          .map((percent, index) => ({ place: index + 1, percent })),
         rebuysAllowed: Number(createRebuys) || 0,
         rakePercent: Number(createRake) || 20,
         lateRegUntilLevel: 0,
@@ -977,6 +987,41 @@ const [awardNotice, setAwardNotice] = useState<string | null>(null);
                   />
                 </label>
               </div>
+
+              <div className="field-row">
+                <label className="field">
+                  <span className="field-label">Перерыв после уровня</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="60"
+                    className="input"
+                    value={createBreakAfter}
+                    onChange={(event) => setCreateBreakAfter(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Перерыв, минут</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="60"
+                    className="input"
+                    value={createBreakMinutes}
+                    onChange={(event) => setCreateBreakMinutes(event.target.value)}
+                  />
+                </label>
+              </div>
+
+              <label className="field">
+                <span className="field-label">Выплаты, % через /</span>
+                <input
+                  className="input"
+                  placeholder="50/30/20"
+                  value={createPayout}
+                  onChange={(event) => setCreatePayout(event.target.value)}
+                />
+              </label>
 
               <label className="field">
                 <span className="field-label">Статус</span>

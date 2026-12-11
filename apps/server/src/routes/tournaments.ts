@@ -27,6 +27,13 @@ const CreateTournament = z.object({
   startsAt: z.string().nullable().optional(),
   status: z.enum(['draft', 'announced', 'registration']).default('announced'),
   levelSeconds: z.number().int().min(60).max(3600).default(600),
+  breakAfterLevel: z.number().int().min(0).max(60).default(6),
+  breakSeconds: z.number().int().min(0).max(3600).default(600),
+  payoutStructure: z
+    .array(z.object({ place: z.number().int().min(1).max(20), percent: z.number().int().min(1).max(100) }))
+    .min(1)
+    .max(10)
+    .optional(),
   rebuysAllowed: z.number().int().min(0).max(10).default(0),
   rakePercent: z.number().int().min(0).max(50).default(20),
   lateRegUntilLevel: z.number().int().min(0).max(30).default(0),
@@ -43,6 +50,13 @@ const UpdateTournament = z.object({
   buyin: z.number().int().min(1).max(1_000_000).optional(),
   startingStack: z.number().int().min(1).max(10_000_000).optional(),
   levelSeconds: z.number().int().min(60).max(3600).optional(),
+  breakAfterLevel: z.number().int().min(0).max(60).optional(),
+  breakSeconds: z.number().int().min(0).max(3600).optional(),
+  payoutStructure: z
+    .array(z.object({ place: z.number().int().min(1).max(20), percent: z.number().int().min(1).max(100) }))
+    .min(1)
+    .max(10)
+    .optional(),
   rebuysAllowed: z.number().int().min(0).max(10).optional(),
   rakePercent: z.number().int().min(0).max(50).optional(),
   lateRegUntilLevel: z.number().int().min(0).max(30).optional(),
@@ -54,6 +68,9 @@ const CONDITION_FIELDS = [
   'buyin',
   'startingStack',
   'levelSeconds',
+  'breakAfterLevel',
+  'breakSeconds',
+  'payoutStructure',
   'rebuysAllowed',
   'rakePercent',
   'lateRegUntilLevel',
@@ -76,6 +93,8 @@ function ensureClock(tournament: {
   status: string;
   clockStartedAt: Date | null;
   levelSeconds: number;
+  breakAfterLevel: number;
+  breakSeconds: number;
   blindStructure: unknown;
   rebuysAllowed: number;
 }): void {
@@ -99,8 +118,8 @@ function ensureClock(tournament: {
       bigBlind: level.bigBlind,
       ante: level.ante ?? 0,
     })),
-    breakAfterLevel: 6,
-    breakSeconds: 600,
+    breakAfterLevel: tournament.breakAfterLevel,
+    breakSeconds: tournament.breakSeconds,
   });
 }
 /**
@@ -853,6 +872,20 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     const { user } = getAuth(request);
     const db = await getDb();
 
+
+    const payout = body.payoutStructure ?? [
+      { place: 1, percent: 50 },
+      { place: 2, percent: 30 },
+      { place: 3, percent: 20 },
+    ];
+    const payoutSum = payout.reduce((sum, row) => sum + row.percent, 0);
+    const payoutPlaces = new Set(payout.map((row) => row.place));
+    if (payoutSum > 100 || payoutPlaces.size !== payout.length) {
+      return reply.code(400).send({
+        error: 'bad_payout',
+        message: 'Выплаты: места без повторов, сумма процентов не больше 100',
+      });
+    }
     const [created] = await db
       .insert(tournaments)
       .values({
@@ -863,16 +896,18 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         startingStack: body.startingStack,
         startsAt: body.startsAt ? new Date(body.startsAt) : null,
         levelSeconds: body.levelSeconds,
+        breakAfterLevel: body.breakAfterLevel,
+        breakSeconds: body.breakSeconds,
         rebuysAllowed: body.rebuysAllowed,
         rakePercent: body.rakePercent,
         lateRegUntilLevel: body.lateRegUntilLevel,
         maxEntries: body.maxEntries ?? null,
         blindStructure: body.levels as never,
-        payoutStructure: [
+        payoutStructure: (body.payoutStructure ?? [
           { place: 1, percent: 50 },
           { place: 2, percent: 30 },
           { place: 3, percent: 20 },
-        ] as never,
+        ]) as never,
       })
       .returning({ id: tournaments.id, name: tournaments.name });
 
@@ -963,7 +998,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         rebuysAllowed: tournaments.rebuysAllowed,
         rakePercent: tournaments.rakePercent,
         maxEntries: tournaments.maxEntries,
-        entries: sql<number>`(select count(*) from tournament_entries e where e.tournament_id = ${tournaments.id})::int`,
+        entries: sql<number>`(select count(*)::int from tournament_entries e where e.tournament_id = tournaments.id)`,
       })
       .from(tournaments)
       .orderBy(sql`${tournaments.startsAt} desc nulls last`);
