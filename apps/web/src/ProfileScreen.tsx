@@ -8,6 +8,7 @@ import {
 import { formatChips } from './format';
 import { isIosWithoutInstall } from './InstallPrompt';
 import { AchievementGallery } from './AchievementGallery';
+import { CollectibleIcon } from './ShopIcons';
 import { isSoundEnabled, playSound, setSoundEnabled, setSoundVolume, soundVolume } from './sound';
 import {
   availableBanners,
@@ -183,12 +184,8 @@ export function ProfileScreen({
             </span>
           )}
           {profile?.trophy && (
-            <span className="profile-trophy" title="Коллекционная фишка">
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
-                <circle cx="12" cy="12" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                <path d="M12 6.5v11M6.5 12h11" stroke="currentColor" strokeWidth="1" opacity="0.4" />
-              </svg>
+            <span className="profile-trophy" title="Фишка Monster Winrate">
+              <CollectibleIcon itemId="black_chip" />
               <span>MONSTER</span>
             </span>
           )}
@@ -363,6 +360,7 @@ export function ProfileScreen({
           <div className="collectibles-grid">
             {(profile?.collectibles ?? []).map((chip) => (
               <div key={chip.itemId} className="collectible-chip">
+                <CollectibleIcon itemId={chip.itemId} />
                 <span className="collectible-serial">№{chip.serial ?? '—'}</span>
                 <span className="collectible-title">{chip.title}</span>
               </div>

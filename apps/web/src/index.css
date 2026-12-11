@@ -10037,3 +10037,18 @@ body {
 .status-color.is-active {
   border-color: #fff;
 }
+
+
+/* Металлические иконки магазина и коллекции. */
+.shop-icon {
+  display: block;
+  width: 84px;
+  height: 84px;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+}
+
+.collectible-icon {
+  display: block;
+  width: 46px;
+  height: 46px;
+}

@@ -1,6 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { achievements } from '../db/schema';
+import { achievements, users } from '../db/schema';
 
 /**
  * Постоянные достижения клуба.
@@ -43,6 +43,19 @@ export interface AchievementDefinition {
 
 /** Пятнадцать достижений: от первого витка до сингулярности. */
 export const ACHIEVEMENTS: readonly AchievementDefinition[] = [
+  {
+    code: 'monster_winrate',
+    title: 'Monster Winrate',
+    tier: 'star',
+    description: 'Винрейт 60% на дистанции 10 000 раздач',
+    legend:
+      'Десять тысяч раздач и шестьдесят процентов побед. Не удача, не серия — статистика, которую невозможно подделать. Такую фишку не покупают.',
+    goal: '10 000 раздач с винрейтом 60%',
+    reward: 'Фишка Monster Winrate',
+    kind: 'winrate',
+    threshold: 60,
+    minHands: 10_000,
+  },
   // --- Комета: первые шаги ---
   {
     code: 'first_orbit',
@@ -415,6 +428,11 @@ export async function awardAchievements(db: Db, userId: string): Promise<string[
       .returning({ code: achievements.code });
 
     if (inserted.length > 0) issued.push(inserted[0]!.code);
+  }
+
+  // Monster Winrate — не покупка: фишка выдаётся за статистику.
+  if (issued.includes('monster_winrate')) {
+    await db.update(users).set({ trophy: 'monster' }).where(eq(users.id, userId));
   }
 
   return issued;

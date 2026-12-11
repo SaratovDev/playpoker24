@@ -2,6 +2,8 @@ import { eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
 import { shopItems, shopPurchases, users, wallets } from '../db/schema';
 import { buyItem, getShop, GOLD_CHIP_TOTAL, STATUS_PRESETS } from '../services/shop';
+import { awardAchievements } from '../services/achievements';
+import { pokerTables } from '../db/schema';
 import { setShopMode } from '../services/settings';
 import { credit, getWallet } from '../services/wallet';
 
@@ -187,7 +189,47 @@ try {
 
   await db.update(shopItems).set({ createdAt: new Date() }).where(eq(shopItems.id, 'silver_chip'));
 
-  // 6. Деньги: 10 000 фишек списаны за коллекционную.
+  // 6. Monster Winrate: не продаётся, выдаётся за 60% на 10 000 раздачах.
+  const monsterUser = await makeUser('monster');
+  const [monsterTable] = await db
+    .insert(pokerTables)
+    .values({
+      name: `MonsterTest_${Math.random().toString(36).slice(2, 6)}`,
+      smallBlind: 1,
+      bigBlind: 2,
+      minBuyin: 100,
+      maxBuyin: 500,
+      maxSeats: 6,
+      status: 'open',
+      kind: 'cash',
+    })
+    .returning({ id: pokerTables.id });
+
+  await db.execute(sql`
+    insert into hands (table_id, hand_number, initial_snapshot, pot, big_blind, ended_at)
+    select ${monsterTable!.id}, g, '{}'::jsonb, 10, 2, now()
+      from generate_series(1, 10_000) g
+  `);
+
+  await db.execute(sql`
+    insert into hand_players (hand_id, user_id, seat_index, net, hole_cards, revealed)
+    select h.id, ${monsterUser}, 0,
+           case when h.hand_number % 10 < 6 then 10 else -10 end,
+           null, false
+      from hands h
+     where h.table_id = ${monsterTable!.id}
+  `);
+
+  const issued = await awardAchievements(db, monsterUser);
+  check('Monster Winrate выдаётся', issued.includes('monster_winrate'), issued.join(','));
+
+  const [monsterRow] = await db
+    .select({ trophy: users.trophy })
+    .from(users)
+    .where(eq(users.id, monsterUser));
+  check('фишка Monster в профиле', monsterRow?.trophy === 'monster', monsterRow?.trophy ?? undefined);
+
+  // 7. Деньги: 10 000 фишек списаны за коллекционную.
   const wallet = await getWallet(db, buyers[0]!);
   check('цена золотой фишки списана', wallet.balance === 10000, `баланс: ${wallet.balance}`);
 } finally {
@@ -203,6 +245,13 @@ try {
   }
 
   for (const id of created) {
+    await db.execute(sql`delete from hand_players where user_id = ${id}`);
+    await db.execute(sql`delete from achievements where user_id = ${id}`);
+    await db.execute(sql`
+      delete from hands
+       where table_id in (select id from tables where name like 'MonsterTest\_%')
+    `);
+    await db.execute(sql`delete from tables where name like 'MonsterTest\_%'`);
     await db.delete(shopPurchases).where(eq(shopPurchases.userId, id));
     await db.delete(wallets).where(eq(wallets.userId, id));
     await db.delete(users).where(eq(users.id, id));
