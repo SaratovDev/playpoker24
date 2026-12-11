@@ -435,6 +435,8 @@ export interface TournamentSummary {
   entries: number;
   startingBb: number;
   registered: boolean;
+  /** Открыта ли поздняя регистрация в идущем турнире. */
+  lateRegOpen: boolean;
 }
 
 export interface AdminTournamentRow {

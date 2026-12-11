@@ -8,6 +8,7 @@ import { AppError } from '../lib/errors';
 import { resolveSession, type PublicUser } from '../services/auth';
 import { decideBotAction, type BotContext } from '../services/bot-brain';
 import { getTableRuntime, type TableRuntime } from '../services/table';
+import { isTournamentPaused } from '../services/tournament-lifecycle';
 import { ACHIEVEMENTS } from '../services/achievements';
 
 /**
@@ -465,6 +466,15 @@ async function autoStartHand(tableId: string): Promise<void> {
   try {
     const db = await getDb();
     const runtime = await getTableRuntime(tableId);
+
+    // Турнир на паузе: идёт пересадка между столами.
+    if (
+      runtime.table.kind === 'tournament' &&
+      runtime.table.tournamentId &&
+      isTournamentPaused(runtime.table.tournamentId)
+    ) {
+      return;
+    }
 
     // Точка синхронизации ботов: между раздачами можно и убрать их
     // (сел второй человек), и добрать.

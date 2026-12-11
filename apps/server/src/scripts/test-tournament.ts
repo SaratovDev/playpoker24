@@ -1,9 +1,9 @@
 import type { LightMyRequestResponse } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { buildApp } from '../app';
 import { closeDb, getDb } from '../db/client';
 import { migrate } from '../db/migrate';
-import { tournamentEntries, tournaments, pokerTables } from '../db/schema';
+import { pokerTables, tableSeats, tournamentEntries, tournaments } from '../db/schema';
 import { createUserWithRole, loginUser } from '../services/auth';
 import { credit, getWallet } from '../services/wallet';
 import { startClock, levelAt } from '../services/tournament-clock';
@@ -11,6 +11,7 @@ import {
   eliminatePlayers,
   finishTournamentIfOver,
   prepareTables,
+  balanceTournamentTables,
 } from '../services/tournament-lifecycle';
 
 /**
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
         levelSeconds: 60,
         rebuysAllowed: 1,
         rakePercent: 10,
-        lateRegUntilLevel: 6,
+        lateRegUntilLevel: 0,
         levels: [
           { level: 1, smallBlind: 5, bigBlind: 10, ante: 0 },
           { level: 2, smallBlind: 10, bigBlind: 20, ante: 0 },
@@ -392,7 +393,227 @@ async function main(): Promise<void> {
       }
     }
 
-    // 12. Турнир с одним игроком не стартует.
+    // 13. Поздняя регистрация: третий входит в идущий турнир.
+    {
+      const lateCreated = await app.inject({
+        method: 'POST',
+        url: '/api/admin/tournaments',
+        cookies: cookies.admin,
+        payload: {
+          name: `Поздний ${stamp}`,
+          buyin: 100,
+          startingStack: 1_000,
+          status: 'registration',
+          levelSeconds: 60,
+          rebuysAllowed: 0,
+          rakePercent: 0,
+          lateRegUntilLevel: 6,
+          levels: [
+            { level: 1, smallBlind: 5, bigBlind: 10 },
+            { level: 2, smallBlind: 10, bigBlind: 20 },
+          ],
+        },
+      });
+      const lateId = (bodyOf(lateCreated).tournament as { id?: string } | undefined)?.id;
+
+      if (lateId) {
+        for (const key of ['a', 'b'] as const) {
+          await app.inject({
+            method: 'POST',
+            url: `/api/tournaments/${lateId}/register`,
+            cookies: cookies[key],
+          });
+        }
+
+        const lateStart = await app.inject({
+          method: 'POST',
+          url: `/api/admin/tournaments/${lateId}/start`,
+          cookies: cookies.admin,
+        });
+        check('поздний турнир стартовал', lateStart.statusCode === 200, `HTTP ${lateStart.statusCode}`);
+
+        const lateJoin = await app.inject({
+          method: 'POST',
+          url: `/api/tournaments/${lateId}/register`,
+          cookies: cookies.c,
+        });
+        check('поздняя регистрация открыта', lateJoin.statusCode === 201, `HTTP ${lateJoin.statusCode}`);
+
+        const [lateEntry] = await db
+          .select({ status: tournamentEntries.status })
+          .from(tournamentEntries)
+          .where(
+            and(
+              eq(tournamentEntries.tournamentId, lateId),
+              eq(tournamentEntries.userId, players[2]!.id),
+            ),
+          );
+        check('поздний игрок сразу в игре', lateEntry?.status === 'playing', lateEntry?.status ?? '—');
+
+        const lateSeats = await db
+          .select({ tableId: tableSeats.tableId })
+          .from(tableSeats)
+          .innerJoin(pokerTables, eq(pokerTables.id, tableSeats.tableId))
+          .where(
+            and(
+              eq(pokerTables.tournamentId, lateId),
+              eq(tableSeats.userId, players[2]!.id),
+            ),
+          );
+        check(
+          'поздний игрок посажен или стоит в очереди',
+          lateSeats.length === 1 || bodyOf(lateJoin).queued === true,
+          `мест: ${lateSeats.length}, очередь: ${String(bodyOf(lateJoin).queued)}`,
+        );
+
+        const lateTables = await db
+          .select({ id: pokerTables.id })
+          .from(pokerTables)
+          .where(eq(pokerTables.tournamentId, lateId));
+        for (const table of lateTables) {
+          await db.execute(`delete from table_seats where table_id = '${table.id}'`);
+          await db.execute(`delete from hands where table_id = '${table.id}'`);
+          await db.delete(pokerTables).where(eq(pokerTables.id, table.id));
+        }
+        await db.delete(tournamentEntries).where(eq(tournamentEntries.tournamentId, lateId));
+        await db.delete(tournaments).where(eq(tournaments.id, lateId));
+      }
+    }
+
+    // 14. Балансировка: короткий стол сводится, финальный стол собирается.
+    {
+      const manyUsers: Array<{ id: string; nickname: string }> = [];
+      for (let index = 0; index < 10; index += 1) {
+        manyUsers.push(
+          await createUserWithRole({
+            nickname: `t_b_${index}_${stamp}`,
+            password,
+            role: 'player',
+          }),
+        );
+      }
+
+      const [balanceTournament] = await db
+        .insert(tournaments)
+        .values({
+          name: `Баланс ${stamp}`,
+          status: 'running',
+          buyin: 100,
+          startingStack: 1_000,
+          blindStructure: [
+            { level: 1, smallBlind: 5, bigBlind: 10 },
+            { level: 2, smallBlind: 10, bigBlind: 20 },
+          ] as never,
+          payoutStructure: [{ place: 1, percent: 100 }] as never,
+          rakePercent: 0,
+        })
+        .returning({ id: tournaments.id });
+
+      for (const user of manyUsers) {
+        await db.insert(tournamentEntries).values({
+          tournamentId: balanceTournament!.id,
+          userId: user.id,
+          stack: 1_000,
+          status: 'playing',
+        });
+      }
+
+      const tableIds = await prepareTables(db, {
+        id: balanceTournament!.id,
+        name: `Баланс ${stamp}`,
+        status: 'running',
+        buyin: 100,
+        startingStack: 1_000,
+        levelSeconds: 60,
+        rebuysAllowed: 0,
+        blindStructure: [
+          { level: 1, smallBlind: 5, bigBlind: 10 },
+          { level: 2, smallBlind: 10, bigBlind: 20 },
+        ],
+      });
+
+      // Выбиваем трёх игроков с первого стола: остаётся 2 против 5.
+      const firstTableSeats = await db
+        .select({ userId: tableSeats.userId })
+        .from(tableSeats)
+        .where(eq(tableSeats.tableId, tableIds[0]!));
+      const busted = firstTableSeats.slice(0, 3).map((row) => row.userId);
+      for (const userId of busted) {
+        await db.execute(
+          `delete from table_seats where table_id = '${tableIds[0]!}' and user_id = '${userId}'`,
+        );
+      }
+      await eliminatePlayers(db, balanceTournament!.id, busted);
+
+      await balanceTournamentTables(db, balanceTournament!.id);
+
+      const openTables = await db
+        .select({ id: pokerTables.id, maxSeats: pokerTables.maxSeats })
+        .from(pokerTables)
+        .where(
+          and(
+            eq(pokerTables.tournamentId, balanceTournament!.id),
+            eq(pokerTables.status, 'open'),
+          ),
+        );
+      const openSeats = await db.execute(
+        `select count(*)::int as seats from table_seats where table_id = '${openTables[0]?.id ?? ''}'`,
+      );
+      check(
+        'короткий стол сведён в один',
+        openTables.length === 1 && Number((openSeats.rows[0] as { seats: number }).seats) === 7,
+        `столов ${openTables.length}, мест ${String((openSeats.rows[0] as { seats: number })?.seats)}`,
+      );
+
+      // Выбиваем ещё одного: остаётся 6 — должен собраться финальный стол.
+      const extraSeats = await db
+        .select({ userId: tableSeats.userId })
+        .from(tableSeats)
+        .where(eq(tableSeats.tableId, openTables[0]!.id));
+      const extra = extraSeats[0]!.userId;
+      await db.execute(`delete from table_seats where user_id = '${extra}'`);
+      await eliminatePlayers(db, balanceTournament!.id, [extra]);
+
+      await balanceTournamentTables(db, balanceTournament!.id);
+
+      const finalTables = await db
+        .select({ id: pokerTables.id, name: pokerTables.name, maxSeats: pokerTables.maxSeats })
+        .from(pokerTables)
+        .where(
+          and(
+            eq(pokerTables.tournamentId, balanceTournament!.id),
+            eq(pokerTables.status, 'open'),
+          ),
+        );
+      const finalSeats = await db.execute(
+        `select count(*)::int as seats from table_seats where table_id = '${finalTables[0]?.id ?? ''}'`,
+      );
+      check(
+        'финальный стол на шесть мест',
+        finalTables.length === 1 &&
+          finalTables[0]?.maxSeats === 6 &&
+          Number((finalSeats.rows[0] as { seats: number }).seats) === 6,
+        `столов ${finalTables.length}, мест ${String((finalSeats.rows[0] as { seats: number })?.seats)}`,
+      );
+
+      const balanceTables = await db
+        .select({ id: pokerTables.id })
+        .from(pokerTables)
+        .where(eq(pokerTables.tournamentId, balanceTournament!.id));
+      for (const table of balanceTables) {
+        await db.execute(`delete from table_seats where table_id = '${table.id}'`);
+        await db.execute(`delete from hands where table_id = '${table.id}'`);
+        await db.delete(pokerTables).where(eq(pokerTables.id, table.id));
+      }
+      await db.delete(tournamentEntries).where(eq(tournamentEntries.tournamentId, balanceTournament!.id));
+      await db.delete(tournaments).where(eq(tournaments.id, balanceTournament!.id));
+      for (const user of manyUsers) {
+        await db.execute(`delete from users where id = '${user.id}'`);
+      }
+    }
+
+    // 15. Турнир с одним игроком не стартует.
+
     const soloCreated = await app.inject({
       method: 'POST',
       url: '/api/admin/tournaments',

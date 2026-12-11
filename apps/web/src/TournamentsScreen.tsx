@@ -116,7 +116,9 @@ export function TournamentsScreen({ user, onOpenTournament }: TournamentsScreenP
       )}
 
       {tournaments?.map((tournament) => {
-        const canRegister = tournament.status === 'registration' && !tournament.registered;
+        const canRegister =
+          (tournament.status === 'registration' || tournament.lateRegOpen) &&
+          !tournament.registered;
         const canCancel = tournament.status === 'registration' && tournament.registered;
 
         return (

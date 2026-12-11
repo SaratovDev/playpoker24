@@ -9,6 +9,7 @@ import { writeAudit } from '../services/audit';
 import { credit, debit } from '../services/wallet';
 import { currentLevel, hasClock, startClock, stopClock } from '../services/tournament-clock';
 import { prepareTables, prizeFund, startTournamentNow } from '../services/tournament-lifecycle';
+import { TableRuntime, getTableRuntime } from '../services/table';
 import { broadcastTable } from '../realtime';
 import { users } from '../db/schema';
 
@@ -102,6 +103,67 @@ function ensureClock(tournament: {
     breakSeconds: 600,
   });
 }
+/**
+ * Место для поздней регистрации: свободное и без идущей раздачи.
+ * Сажать посреди руки нельзя — это ломает движок и стек.
+ */
+/** Есть ли вообще свободное место за столами турнира. */
+async function hasFreeSeat(
+  db: Awaited<ReturnType<typeof getDb>>,
+  tournamentId: string,
+): Promise<boolean> {
+  const tables = await db
+    .select({ id: pokerTables.id, maxSeats: pokerTables.maxSeats })
+    .from(pokerTables)
+    .where(and(eq(pokerTables.tournamentId, tournamentId), eq(pokerTables.status, 'open')));
+
+  for (const table of tables) {
+    const seats = await db
+      .select({ seatIndex: tableSeats.seatIndex })
+      .from(tableSeats)
+      .where(eq(tableSeats.tableId, table.id));
+    if (seats.length < table.maxSeats) return true;
+  }
+
+  return false;
+}
+
+async function findLateSeat(
+  db: Awaited<ReturnType<typeof getDb>>,
+  tournamentId: string,
+  userId: string,
+): Promise<{ tableId: string; seatIndex: number; tableNo: number } | null> {
+  const tables = await db
+    .select({ id: pokerTables.id, maxSeats: pokerTables.maxSeats })
+    .from(pokerTables)
+    .where(
+      and(eq(pokerTables.tournamentId, tournamentId), eq(pokerTables.status, 'open')),
+    )
+    .orderBy(asc(pokerTables.createdAt));
+
+  for (const [index, table] of tables.entries()) {
+    const seats = await db
+      .select({ seatIndex: tableSeats.seatIndex })
+      .from(tableSeats)
+      .where(eq(tableSeats.tableId, table.id));
+
+    if (seats.length >= table.maxSeats) continue;
+
+    const runtime = await getTableRuntime(table.id).catch(() => null);
+    if (runtime?.isHandInProgress) continue;
+
+    const taken = new Set(seats.map((seat) => seat.seatIndex));
+    let seatIndex = 0;
+    while (taken.has(seatIndex)) seatIndex += 1;
+
+    if (seatIndex >= table.maxSeats) continue;
+    return { tableId: table.id, seatIndex, tableNo: index + 1 };
+  }
+
+  void userId;
+  return null;
+}
+
 export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   /** РђРЅРѕРЅСЃС‹ РґР»СЏ Р»РѕР±Р±Рё. Р”РѕСЃС‚СѓРїРЅРѕ РІСЃРµРј Р°РІС‚РѕСЂРёР·РѕРІР°РЅРЅС‹Рј. */
   app.get('/api/tournaments', { preHandler: authenticate }, async (request) => {
@@ -121,7 +183,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         rakePercent: tournaments.rakePercent,
         lateRegUntilLevel: tournaments.lateRegUntilLevel,
         blindStructure: tournaments.blindStructure,
-        entries: sql<number>`(select count(*) from tournament_entries e where e.tournament_id = ${tournaments.id})::int`,
+        entries: sql<number>`(select count(*)::int from tournament_entries e where e.tournament_id = tournaments.id)`,
       })
       .from(tournaments)
       .where(and(inArray(tournaments.status, ['announced', 'registration', 'running']), eq(tournaments.hidden, false)))
@@ -141,6 +203,11 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
           ...row,
           startingBb: Math.round(row.startingStack / firstBigBlind),
           registered: mineSet.has(row.id),
+          lateRegOpen: (() => {
+            const current = row.status === 'running' ? currentLevel(row.id) : null;
+            const lateUntil = row.lateRegUntilLevel > 0 ? row.lateRegUntilLevel : 0;
+            return Boolean(current && !current.onBreak && lateUntil > 0 && current.level <= lateUntil);
+          })(),
         };
       }),
     };
@@ -280,10 +347,22 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       if (!tournament) {
         return reply.code(404).send({ error: 'not_found', message: 'РўСѓСЂРЅРёСЂ РЅРµ РЅР°Р№РґРµРЅ' });
       }
-      if (tournament.status !== 'registration') {
+      let lateRegistration = false;
+      if (tournament.status === 'running') {
+        const level = currentLevel(params.tournamentId);
+        const lateUntil =
+          tournament.lateRegUntilLevel > 0 ? tournament.lateRegUntilLevel : 0;
+        if (!level || level.onBreak || lateUntil === 0 || level.level > lateUntil) {
+          return reply.code(409).send({
+            error: 'registration_closed',
+            message: 'Регистрация на этот турнир закрыта',
+          });
+        }
+        lateRegistration = true;
+      } else if (tournament.status !== 'registration') {
         return reply.code(409).send({
           error: 'registration_closed',
-          message: 'Р РµРіРёСЃС‚СЂР°С†РёСЏ РЅР° СЌС‚РѕС‚ С‚СѓСЂРЅРёСЂ Р·Р°РєСЂС‹С‚Р°',
+          message: 'Регистрация на этот турнир закрыта',
         });
       }
 
@@ -311,6 +390,18 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(409).send({ error: 'tournament_full', message: 'РњРµСЃС‚ Р±РѕР»СЊС€Рµ РЅРµС‚' });
       }
 
+      const lateSeat = lateRegistration
+        ? await findLateSeat(db, params.tournamentId, user.id)
+        : null;
+
+      if (lateRegistration && !lateSeat && !(await hasFreeSeat(db, params.tournamentId))) {
+        return reply.code(409).send({
+          error: 'tournament_full',
+          message: 'За столами нет свободных мест',
+        });
+      }
+
+
       try {
         await debit(db, {
           userId: user.id,
@@ -329,9 +420,32 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         tournamentId: params.tournamentId,
         userId: user.id,
         stack: tournament.startingStack,
-        status: 'registered',
+        status: lateRegistration ? 'playing' : 'registered',
       });
 
+
+      if (lateRegistration && lateSeat) {
+        await db.insert(tableSeats).values({
+          tableId: lateSeat.tableId,
+          seatIndex: lateSeat.seatIndex,
+          userId: user.id,
+          stack: tournament.startingStack,
+          status: 'occupied',
+        });
+
+        await db
+          .insert(tournamentSeats)
+          .values({
+            tournamentId: params.tournamentId,
+            userId: user.id,
+            tableNo: lateSeat.tableNo,
+            seatNo: lateSeat.seatIndex,
+          })
+          .onConflictDoNothing();
+
+        TableRuntime.forget(lateSeat.tableId);
+        await broadcastTable(lateSeat.tableId);
+      }
       await writeAudit(db, {
         actorId: user.id,
         action: 'tournament.register',
@@ -341,7 +455,11 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         ip: request.ip,
       });
 
-      return reply.code(201).send({ ok: true, buyin: tournament.buyin });
+      return reply.code(201).send({
+        ok: true,
+        buyin: tournament.buyin,
+        queued: Boolean(lateRegistration && !lateSeat),
+      });
     },
   );
 

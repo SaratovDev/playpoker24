@@ -23,7 +23,11 @@ import type {
 } from '@club/engine';
 import { RAKE_CAP_BB, computeRake } from '@club/shared';
 import { currentLevel } from './tournament-clock';
-import { eliminatePlayers, finishTournamentIfOver } from './tournament-lifecycle';
+import {
+  balanceTournamentTables,
+  eliminatePlayers,
+  finishTournamentIfOver,
+} from './tournament-lifecycle';
 import { awardActivityTickets } from './tickets';
 import { awardAchievements } from './achievements';
 import { getDb, type Db } from '../db/client';
@@ -1307,6 +1311,12 @@ export class TableRuntime {
     // Раздача закрыта. Обнулившимся игрокам даём окно докупки, иначе за
     // heads-up столом с одним нулём раздача не начнётся никогда.
     await this.openRebuyWindows(db);
+
+    // Турнир: после каждой раздачи проверяем, не пора ли свести столы
+    // и собрать финальный стол. Пересадки идут только между раздачами.
+    if (this.table.kind === 'tournament' && this.table.tournamentId) {
+      await balanceTournamentTables(db, this.table.tournamentId);
+    }
   }
 
   /** Стек игрока за столом или null, если он не сидит. */

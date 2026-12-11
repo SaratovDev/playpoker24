@@ -8,6 +8,7 @@ import {
   tournaments,
 } from '../db/schema';
 import { broadcastTable } from '../realtime';
+import { TableRuntime as RuntimeClass } from './table';
 import { currentLevel, startClock, stopClock, type LevelSnapshot } from './tournament-clock';
 import { TableRuntime } from './table';
 import { credit } from './wallet';
@@ -69,7 +70,7 @@ export async function prepareTables(
         bigBlind: firstBig,
         minBuyin: tournament.startingStack,
         maxBuyin: tournament.startingStack,
-        maxSeats: perTable,
+        maxSeats: entries.length <= 6 ? 6 : 9,
         status: 'open',
         kind: 'tournament',
         tournamentId: tournament.id,
@@ -119,6 +120,16 @@ export async function startTournamentNow(
   db: Db,
   tournament: TournamentRow,
 ): Promise<{ tables: string[]; level: LevelSnapshot | null }> {
+  const entryCount = await db
+    .select({ userId: tournamentEntries.userId })
+    .from(tournamentEntries)
+    .where(eq(tournamentEntries.tournamentId, tournament.id));
+
+  // Один игрок — это не турнир: ждём второго, иначе стол зависнет.
+  if (entryCount.length < 2) {
+    return { tables: [], level: null };
+  }
+
   const tables = await prepareTables(db, tournament);
 
   const levels = (tournament.blindStructure ?? []) as Array<{
@@ -324,4 +335,370 @@ export async function finishTournamentIfOver(
   }
 
   return { finished: true, places };
+}
+
+/* ------------------------------------------------------------------------- */
+/*  Балансировка столов и финальный стол                                     */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Пауза турнира: пока идёт пересадка, новые раздачи не начинаются.
+ *
+ * Иначе балансировка пытается двигать игроков посреди раздачи. Пауза
+ * ставится, когда другой стол ещё доигрывает руку, и снимается, когда все
+ * столы свободны.
+ */
+const pausedTournaments = new Set<string>();
+
+export function isTournamentPaused(tournamentId: string): boolean {
+  return pausedTournaments.has(tournamentId);
+}
+
+export function clearTournamentPause(tournamentId: string): void {
+  pausedTournaments.delete(tournamentId);
+}
+
+interface TableSeatRow {
+  tableId: string;
+  userId: string;
+  seatIndex: number;
+  stack: number;
+}
+
+/**
+ * Пересаживает игроков между столами турнира.
+ *
+ * Правила:
+ *   * осталось 6 и меньше игроков — собираем финальный стол на 6 мест;
+ *   * за столом остался один игрок — пересаживаем его за другой стол;
+ *   * пустые столы закрываем.
+ *
+ * Вызывается после завершения каждой раздачи. Если какой-то стол ещё играет,
+ * ставим паузу и повторим, когда он доиграет.
+ */
+export async function balanceTournamentTables(db: Db, tournamentId: string): Promise<void> {
+  const [tournament] = await db
+    .select()
+    .from(tournaments)
+    .where(eq(tournaments.id, tournamentId))
+    .limit(1);
+
+  if (!tournament || tournament.status !== 'running') {
+    clearTournamentPause(tournamentId);
+    return;
+  }
+
+  const entries = await db
+    .select({ userId: tournamentEntries.userId, status: tournamentEntries.status })
+    .from(tournamentEntries)
+    .where(eq(tournamentEntries.tournamentId, tournamentId));
+
+  const alive = entries.filter(
+    (entry) => entry.status === 'playing' || entry.status === 'registered',
+  );
+
+  if (alive.length <= 1) {
+    clearTournamentPause(tournamentId);
+    return;
+  }
+
+  const tables = await db
+    .select({ id: pokerTables.id, name: pokerTables.name, maxSeats: pokerTables.maxSeats })
+    .from(pokerTables)
+    .where(
+      and(
+        eq(pokerTables.tournamentId, tournamentId),
+        eq(pokerTables.status, 'open'),
+      ),
+    )
+    .orderBy(asc(pokerTables.createdAt));
+
+  if (tables.length === 0) return;
+
+  // Ждём, пока все столы доиграют: иначе пересадка сломает раздачу.
+  let busy = false;
+  for (const table of tables) {
+    try {
+      const runtime = await RuntimeClass.load(db, table.id);
+      if (runtime.isHandInProgress) busy = true;
+    } catch {
+      // Сломанный стол не должен блокировать пересадку остальных.
+    }
+  }
+
+  if (busy) {
+    pausedTournaments.add(tournamentId);
+    return;
+  }
+
+  const hadPause = pausedTournaments.has(tournamentId);
+  let moved = false;
+  const tablesToBroadcast = new Set<string>();
+
+  const seats = await db
+    .select({
+      tableId: tableSeats.tableId,
+      userId: tableSeats.userId,
+      seatIndex: tableSeats.seatIndex,
+      stack: tableSeats.stack,
+    })
+    .from(tableSeats)
+    .where(inArray(tableSeats.tableId, tables.map((table) => table.id)));
+
+  const seatsByTable = new Map<string, TableSeatRow[]>();
+  for (const seat of seats) {
+    const list = seatsByTable.get(seat.tableId) ?? [];
+    list.push(seat);
+    seatsByTable.set(seat.tableId, list);
+  }
+
+  const activeTables = tables.filter((table) => (seatsByTable.get(table.id)?.length ?? 0) > 0);
+
+  // Поздняя регистрация: игрок уже в турнире, но мог не найти свободное место
+  // посреди раздачи. Сажаем его, как только все столы освободились.
+  const seatedIds = new Set(seats.map((seat) => seat.userId));
+  const waiting = alive.filter((entry) => !seatedIds.has(entry.userId));
+
+  for (const entry of waiting) {
+    for (const [index, table] of tables.entries()) {
+      const current = seatsByTable.get(table.id) ?? [];
+      if (current.length >= table.maxSeats) continue;
+
+      const taken = new Set(current.map((seat) => seat.seatIndex));
+      let seatIndex = 0;
+      while (taken.has(seatIndex)) seatIndex += 1;
+      if (seatIndex >= table.maxSeats) continue;
+
+      const stack = tournament.startingStack;
+      await db.insert(tableSeats).values({
+        tableId: table.id,
+        seatIndex,
+        userId: entry.userId,
+        stack,
+        status: 'occupied',
+      });
+
+      await db
+        .insert(tournamentSeats)
+        .values({
+          tournamentId,
+          userId: entry.userId,
+          tableNo: index + 1,
+          seatNo: seatIndex,
+        })
+        .onConflictDoNothing();
+
+      current.push({ tableId: table.id, userId: entry.userId, seatIndex, stack });
+      seatsByTable.set(table.id, current);
+      TableRuntime.forget(table.id);
+      tablesToBroadcast.add(table.id);
+      moved = true;
+      break;
+    }
+  }
+
+  const tableNumber = new Map<string, number>();
+  tables.forEach((table, index) => tableNumber.set(table.id, index + 1));
+
+  const movePlayer = async (
+    fromTableId: string,
+    toTableId: string,
+    seat: TableSeatRow,
+    targetSeatIndex: number,
+  ): Promise<void> => {
+    await db
+      .delete(tableSeats)
+      .where(
+        and(
+          eq(tableSeats.tableId, fromTableId),
+          eq(tableSeats.userId, seat.userId),
+        ),
+      );
+
+    await db.insert(tableSeats).values({
+      tableId: toTableId,
+      seatIndex: targetSeatIndex,
+      userId: seat.userId,
+      stack: seat.stack,
+      status: 'occupied',
+    });
+
+    await db
+      .update(tournamentSeats)
+      .set({ tableNo: tableNumber.get(toTableId) ?? 1, seatNo: targetSeatIndex })
+      .where(
+        and(
+          eq(tournamentSeats.tournamentId, tournamentId),
+          eq(tournamentSeats.userId, seat.userId),
+        ),
+      );
+
+    TableRuntime.forget(fromTableId);
+    TableRuntime.forget(toTableId);
+    moved = true;
+    tablesToBroadcast.add(fromTableId);
+    tablesToBroadcast.add(toTableId);
+  };
+
+  /** Финальный стол на шесть мест. */
+  if (
+    alive.length <= 6 &&
+    (activeTables.length > 1 ||
+      (activeTables.length === 1 && (activeTables[0]?.maxSeats ?? 9) > 6))
+  ) {
+    const levels = (tournament.blindStructure ?? []) as Array<{
+      smallBlind?: number;
+      bigBlind?: number;
+    }>;
+    const level = currentLevel(tournamentId);
+    const smallBlind = level?.smallBlind ?? levels[0]?.smallBlind ?? 5;
+    const bigBlind = level?.bigBlind ?? levels[0]?.bigBlind ?? 10;
+
+    const [finalTable] = await db
+      .insert(pokerTables)
+      .values({
+        name: `${tournament.name} · Финал`,
+        smallBlind,
+        bigBlind,
+        minBuyin: tournament.startingStack,
+        maxBuyin: tournament.startingStack,
+        maxSeats: 6,
+        status: 'open',
+        kind: 'tournament',
+        tournamentId,
+      })
+      .returning({ id: pokerTables.id });
+
+    if (finalTable) {
+      const finalTableNo = tables.length + 1;
+      tableNumber.set(finalTable.id, finalTableNo);
+      const finalSeats: TableSeatRow[] = [];
+
+      // Старые позиции могут конфликтовать по уникальному индексу
+      // (tournament, table, seat): финальный стол — новая нумерация.
+      await db
+        .delete(tournamentSeats)
+        .where(eq(tournamentSeats.tournamentId, tournamentId));
+      for (const table of activeTables) {
+        finalSeats.push(...(seatsByTable.get(table.id) ?? []));
+      }
+
+      let seatIndex = 0;
+      for (const seat of finalSeats) {
+        await movePlayer(seat.tableId, finalTable.id, seat, seatIndex);
+
+        await db
+          .insert(tournamentSeats)
+          .values({
+            tournamentId,
+            userId: seat.userId,
+            tableNo: finalTableNo,
+            seatNo: seatIndex,
+          })
+          .onConflictDoNothing();
+
+        seatIndex += 1;
+      }
+
+      for (const table of activeTables) {
+        await db
+          .update(pokerTables)
+          .set({ status: 'closed' })
+          .where(eq(pokerTables.id, table.id));
+        TableRuntime.forget(table.id);
+        tablesToBroadcast.add(table.id);
+      }
+
+      tablesToBroadcast.add(finalTable.id);
+    }
+  } else {
+    // Сводим короткие столы (три игрока и меньше) за стол с местами:
+    // турнир не должен тянуть несколько полупустых столов.
+    let active = [...activeTables];
+
+    for (const table of [...active].sort(
+      (left, right) =>
+        (seatsByTable.get(left.id)?.length ?? 0) - (seatsByTable.get(right.id)?.length ?? 0),
+    )) {
+      if (!active.some((row) => row.id === table.id)) continue;
+
+      const tableSeatsList = seatsByTable.get(table.id) ?? [];
+      if (tableSeatsList.length === 0) {
+        await db
+          .update(pokerTables)
+          .set({ status: 'closed' })
+          .where(eq(pokerTables.id, table.id));
+        TableRuntime.forget(table.id);
+        tablesToBroadcast.add(table.id);
+        active = active.filter((row) => row.id !== table.id);
+        continue;
+      }
+
+      if (tableSeatsList.length > 3) continue;
+
+      const target = active
+        .filter((row) => row.id !== table.id)
+        .map((row) => ({
+          table: row,
+          free: row.maxSeats - (seatsByTable.get(row.id)?.length ?? 0),
+        }))
+        .filter((row) => row.free > 0)
+        .sort((left, right) => right.free - left.free)[0];
+
+      if (!target) continue;
+
+      let free = target.free;
+      for (const seat of [...tableSeatsList]) {
+        if (free <= 0) break;
+        const taken = new Set(
+          (seatsByTable.get(target.table.id) ?? []).map((row) => row.seatIndex),
+        );
+        let targetSeat = 0;
+        while (taken.has(targetSeat)) targetSeat += 1;
+
+        await movePlayer(table.id, target.table.id, seat, targetSeat);
+        seatsByTable.set(target.table.id, [
+          ...(seatsByTable.get(target.table.id) ?? []),
+          { ...seat, tableId: target.table.id, seatIndex: targetSeat },
+        ]);
+        seatsByTable.set(
+          table.id,
+          (seatsByTable.get(table.id) ?? []).filter((row) => row.userId !== seat.userId),
+        );
+        free -= 1;
+      }
+
+      if ((seatsByTable.get(table.id)?.length ?? 0) === 0) {
+        await db
+          .update(pokerTables)
+          .set({ status: 'closed' })
+          .where(eq(pokerTables.id, table.id));
+        TableRuntime.forget(table.id);
+        tablesToBroadcast.add(table.id);
+        active = active.filter((row) => row.id !== table.id);
+      }
+    }
+  }
+
+  // Закрываем полностью опустевшие столы.
+  for (const table of tables) {
+    const left = seatsByTable.get(table.id)?.length ?? 0;
+    if (left === 0 && !tablesToBroadcast.has(table.id)) {
+      await db
+        .update(pokerTables)
+        .set({ status: 'closed' })
+        .where(eq(pokerTables.id, table.id));
+      TableRuntime.forget(table.id);
+      tablesToBroadcast.add(table.id);
+    }
+  }
+
+  clearTournamentPause(tournamentId);
+
+  // Если стояла пауза или были пересадки — будим столы, чтобы продолжить игру.
+  if (moved || hadPause) {
+    for (const tableId of tablesToBroadcast) {
+      await broadcastTable(tableId);
+    }
+  }
 }
