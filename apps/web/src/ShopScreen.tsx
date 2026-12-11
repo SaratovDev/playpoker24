@@ -151,6 +151,12 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
                   </button>
                 </div>
 
+                {!soon && item.series && (
+                  <p className="shop-item-limit">
+                    серия {item.series} · металл: {item.metal ?? '—'}
+                    {item.priceWeeks > 0 ? ` · +10% за ${item.priceWeeks} нед.` : ''}
+                  </p>
+                )}
                 {!soon && item.maxTotal !== null && (
                   <p className="shop-item-limit">
                     {item.owned

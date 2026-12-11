@@ -42,6 +42,9 @@ export const users = pgTable(
     statusText: text('status_text'),
     /** Номер коллекционной золотой фишки: 1..10. */
     goldChipNo: integer('gold_chip_no'),
+    /** Цвет статуса профиля. */
+    statusColor: text('status_color'),
+    /** Цвет статуса профиля. */
     age: integer('age'),
     about: text('about'),
     bannerColor: text('banner_color').notNull().default('burgundy'),
@@ -492,6 +495,8 @@ export const shopPurchases = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     itemId: text('item_id').notNull(),
     price: integer('price').notNull(),
+    /** Номер экземпляра в серии: 1..N для коллекционных. */
+    serial: integer('serial'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [index('shop_purchases_user_idx').on(t.userId, t.createdAt)],

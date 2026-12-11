@@ -1,14 +1,14 @@
 import { z } from 'zod';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { getDb } from '../db/client';
-import { handPlayers, hands, ledgerEntries, pokerTables, users } from '../db/schema';
+import { handPlayers, hands, ledgerEntries, pokerTables, shopItems, shopPurchases, users } from '../db/schema';
 import { authenticate, getAuth } from '../http/auth';
 import { parseBody } from '../http/validation';
 import { getWallet } from '../services/wallet';
 import { achievementCatalog } from '../services/achievements';
 import { badRequest, conflict } from '../lib/errors';
-import { STATUS_MAX_LENGTH, STATUS_PRESETS } from '../services/shop';
+import { STATUS_COLORS, STATUS_MAX_LENGTH } from '../services/shop';
 
 const NicknameParams = z.object({ nickname: z.string().trim().min(1).max(32) });
 
@@ -54,6 +54,7 @@ async function findUserByNickname(db: Awaited<ReturnType<typeof getDb>>, nicknam
       statusKind: users.statusKind,
       statusText: users.statusText,
       goldChipNo: users.goldChipNo,
+      statusColor: users.statusColor,
       createdAt: users.createdAt,
     })
     .from(users)
@@ -112,7 +113,22 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
         about: target.about,
         statusKind: target.statusKind,
         statusText: target.statusText,
+        statusColor: target.statusColor,
         goldChipNo: target.goldChipNo,
+        collectibles: await db
+          .select({
+            itemId: shopPurchases.itemId,
+            title: shopItems.title,
+            serial: shopPurchases.serial,
+            createdAt: shopPurchases.createdAt,
+          })
+          .from(shopPurchases)
+          .innerJoin(shopItems, eq(shopItems.id, shopPurchases.itemId))
+          .where(and(
+            eq(shopPurchases.userId, target.id),
+            eq(shopItems.kind, 'collectible'),
+          ))
+          .orderBy(asc(shopPurchases.serial)),
         bannerColor: target.bannerColor,
         createdAt: target.createdAt,
         balance: wallet.balance,
@@ -261,7 +277,13 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
    */
   /** Статус вместо «Игрок»: свой текст до 40 символов или один из готовых. */
   app.patch('/api/profile/status', { preHandler: authenticate }, async (request) => {
-    const body = parseBody(z.object({ text: z.string().max(200) }), request.body);
+    const body = parseBody(
+      z.object({
+        text: z.string().max(200),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+      }),
+      request.body,
+    );
     const { user } = getAuth(request);
     const db = await getDb();
 
@@ -275,18 +297,43 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const text = body.text.trim();
+    let color: string | null = null;
 
     if (me.statusKind === 'custom') {
       if (text.length < 1 || text.length > STATUS_MAX_LENGTH) {
         throw badRequest('bad_status', `Свой статус — от 1 до ${STATUS_MAX_LENGTH} символов`);
       }
-    } else if (!(STATUS_PRESETS as readonly string[]).includes(text)) {
-      throw badRequest('bad_status', 'Выберите один из готовых статусов');
+      color = body.color ?? '#4c9aff';
+      if (!STATUS_COLORS.includes(color)) {
+        throw badRequest('bad_color', 'Выберите цвет из палитры');
+      }
+    } else {
+      // Готовый статус: цвет берём из каталога, а не из запроса.
+      const [presetItem] = await db
+        .select({ payload: shopItems.payload })
+        .from(shopItems)
+        .where(eq(shopItems.id, 'status_preset'));
+
+      const raw = (presetItem?.payload as {
+        presets?: Array<{ text?: string; color?: string } | string>;
+      } | null) ?? {};
+
+      const presets = (raw.presets ?? []).map((entry) =>
+        typeof entry === 'string'
+          ? { text: entry, color: '#ff2a2a' }
+          : { text: entry.text ?? '', color: entry.color ?? '#ff2a2a' },
+      );
+
+      const chosen = presets.find((preset) => preset.text === text);
+      if (!chosen) {
+        throw badRequest('bad_status', 'Выберите один из готовых статусов');
+      }
+      color = chosen.color;
     }
 
     await db
       .update(users)
-      .set({ statusText: text, updatedAt: new Date() })
+      .set({ statusText: text, statusColor: color, updatedAt: new Date() })
       .where(eq(users.id, user.id));
 
     return { statusText: text };

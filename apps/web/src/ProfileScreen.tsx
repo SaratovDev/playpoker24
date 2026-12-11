@@ -45,6 +45,7 @@ export function ProfileScreen({
   const [banner, setBanner] = useState('burgundy');
   const [newNickname, setNewNickname] = useState('');
   const [statusDraft, setStatusDraft] = useState('');
+  const [statusColorDraft, setStatusColorDraft] = useState('#4c9aff');
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [soundLevel, setSoundLevel] = useState(Math.round(soundVolume() * 100));
   const [busy, setBusy] = useState(false);
@@ -64,6 +65,7 @@ export function ProfileScreen({
       setAbout(data.about ?? '');
       setBanner(data.bannerColor || 'burgundy');
       setStatusDraft(data.statusText ?? '');
+      setStatusColorDraft(data.statusColor ?? '#4c9aff');
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось загрузить профиль');
@@ -92,8 +94,11 @@ export function ProfileScreen({
       });
 
       // Статус сохраняем только если он куплен и изменился.
-      if (profile?.statusKind && statusDraft.trim() !== (profile.statusText ?? '')) {
-        await api.setStatus(statusDraft.trim());
+      if (
+        profile?.statusKind &&
+        statusDraft.trim() !== (profile.statusText ?? '')
+      ) {
+        await api.setStatus(statusDraft.trim(), statusColorDraft);
       }
       setNotice('Профиль сохранён');
       setEditing(false);
@@ -150,7 +155,10 @@ export function ProfileScreen({
               </span>
             )}
           </button>
-          <span className="profile-wall-role">
+          <span
+            className="profile-wall-role"
+            style={profile?.statusColor ? { color: profile.statusColor } : undefined}
+          >
             {(profile?.role ?? user.role) === 'dealer' && (
               <span className="dealer-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="14" height="14">
@@ -280,6 +288,22 @@ export function ProfileScreen({
                   onChange={(event) => setStatusDraft(event.target.value)}
                 />
                 <span className="brutal-hint">{statusDraft.length}/40</span>
+                <div className="status-colors">
+                  {['#ff2a2a', '#41ba41', '#ff7500', '#4c9aff', '#e9d3a0'].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={
+                        statusColorDraft === value
+                          ? 'status-color is-active'
+                          : 'status-color'
+                      }
+                      style={{ background: value }}
+                      aria-label={`Цвет ${value}`}
+                      onClick={() => setStatusColorDraft(value)}
+                    />
+                  ))}
+                </div>
               </label>
             )}
 
@@ -323,6 +347,27 @@ export function ProfileScreen({
           <p className="brutal-text">
             {hasAbout ? profile?.about : 'Не заполнено. Добавьте пару слов о себе.'}
           </p>
+        )}
+      </section>
+
+      <section className="brutal-block">
+        <div className="brutal-block-head">
+          <h3 className="brutal-block-sub">Коллекция</h3>
+          <span className="brutal-hint">{profile?.collectibles?.length ?? 0} шт.</span>
+        </div>
+        {(profile?.collectibles?.length ?? 0) === 0 ? (
+          <p className="brutal-text is-dim">
+            Пока пусто. Коллекционные фишки с номерами — в магазине.
+          </p>
+        ) : (
+          <div className="collectibles-grid">
+            {(profile?.collectibles ?? []).map((chip) => (
+              <div key={chip.itemId} className="collectible-chip">
+                <span className="collectible-serial">№{chip.serial ?? '—'}</span>
+                <span className="collectible-title">{chip.title}</span>
+              </div>
+            ))}
+          </div>
         )}
       </section>
 

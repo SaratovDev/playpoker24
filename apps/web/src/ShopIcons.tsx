@@ -27,6 +27,20 @@ function keyOf(item: ShopItem): string {
 }
 
 const PATHS: Record<string, React.JSX.Element> = {
+  silver_chip: (
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <circle cx="24" cy="24" r="15" />
+      <circle cx="24" cy="24" r="9" strokeDasharray="3 3" />
+      <path d="M24 15v18M15 24h18" opacity="0.5" />
+    </svg>
+  ),
+  black_chip: (
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.6">
+      <circle cx="24" cy="24" r="15" fill="currentColor" fillOpacity="0.35" />
+      <circle cx="24" cy="24" r="8" />
+      <path d="M24 16v16" opacity="0.6" />
+    </svg>
+  ),
   status_custom: (
     <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.6">
       <rect x="9" y="12" width="30" height="24" />

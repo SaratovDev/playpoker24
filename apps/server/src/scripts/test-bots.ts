@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte } from 'drizzle-orm';
 import { getDb } from '../db/client';
-import { pokerTables, tableSeats, users } from '../db/schema';
+import { pokerTables, tableSeats, users, wallets } from '../db/schema';
 import { BOT_NICKNAMES, ensureBots } from '../services/bots';
 import { getTableRuntime } from '../services/table';
 import {
@@ -261,10 +261,13 @@ if (!table) {
   const bots = await db.select({ id: users.id, nickname: users.nickname }).from(users).where(eq(users.isBot, true));
   check('боты созданы', bots.length >= 3, `ботов: ${bots.length}`);
 
+  // Берём людей с деньгами на закупку: тестовые пустые кошельки не подходят.
   const humans = await db
     .select({ id: users.id, nickname: users.nickname })
     .from(users)
-    .where(eq(users.isBot, false));
+    .innerJoin(wallets, eq(wallets.userId, users.id))
+    .where(and(eq(users.isBot, false), gte(wallets.balance, table.minBuyin)))
+    .limit(2);
   const humanA = humans[0];
   const humanB = humans[1];
 

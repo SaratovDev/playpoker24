@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { getDb } from '../db/client';
-import { shopPurchases, users, wallets } from '../db/schema';
+import { shopItems, shopPurchases, users, wallets } from '../db/schema';
 import { buyItem, getShop, GOLD_CHIP_TOTAL, STATUS_PRESETS } from '../services/shop';
 import { setShopMode } from '../services/settings';
 import { credit, getWallet } from '../services/wallet';
@@ -138,6 +138,11 @@ try {
     .from(users)
     .where(eq(users.id, presetUser));
   check('тип статуса preset', presetRow?.kind === 'preset');
+  const [presetColor] = await db
+    .select({ color: users.statusColor })
+    .from(users)
+    .where(eq(users.id, presetUser));
+  check('у готового статуса есть цвет', presetColor?.color === '#ff2a2a', presetColor?.color ?? undefined);
   check(
     'выставлен готовый статус',
     STATUS_PRESETS.includes((presetRow?.text ?? '') as (typeof STATUS_PRESETS)[number]),
@@ -147,7 +152,42 @@ try {
   const repeatPreset = await buyItem(db, presetUser, 'status_preset');
   check('готовый статус повторно не купить', repeatPreset.ok === false, repeatPreset.error);
 
-  // 5. Деньги: 10 000 фишек списаны за коллекционную.
+  // 5. Серия II: рост цены за недели и номер экземпляра.
+  await db
+    .update(shopItems)
+    .set({ createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) })
+    .where(eq(shopItems.id, 'silver_chip'));
+
+  const silverBuyer = await makeUser('silver');
+  const silverShop = await getShop(db, silverBuyer);
+  const silver = silverShop.items.find((item) => item.id === 'silver_chip');
+  check('серия II подорожала на 20%', silver?.price === 6000, `цена: ${silver?.price}`);
+  check('видно базовую цену серии', silver?.basePrice === 5000, `база: ${silver?.basePrice}`);
+
+  const [beforeSilver] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(shopPurchases)
+    .where(eq(shopPurchases.itemId, 'silver_chip'));
+
+  const silverBuy = await buyItem(db, silverBuyer, 'silver_chip');
+  check('серебряная фишка продана', silverBuy.ok === true, silverBuy.error);
+
+  const [silverPurchase] = await db
+    .select({ serial: shopPurchases.serial })
+    .from(shopPurchases)
+    .where(eq(shopPurchases.userId, silverBuyer));
+  check(
+    'номер экземпляра следующий в серии',
+    silverPurchase?.serial === Number(beforeSilver?.count ?? 0) + 1,
+    `номер: ${silverPurchase?.serial}`,
+  );
+
+  const silverWallet = await getWallet(db, silverBuyer);
+  check('списана цена с наценкой', silverWallet.balance === 14000, `баланс: ${silverWallet.balance}`);
+
+  await db.update(shopItems).set({ createdAt: new Date() }).where(eq(shopItems.id, 'silver_chip'));
+
+  // 6. Деньги: 10 000 фишек списаны за коллекционную.
   const wallet = await getWallet(db, buyers[0]!);
   check('цена золотой фишки списана', wallet.balance === 10000, `баланс: ${wallet.balance}`);
 } finally {

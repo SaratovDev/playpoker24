@@ -30,6 +30,8 @@ export interface PublicUser {
   statusText: string | null;
   /** Номер коллекционной золотой фишки. */
   goldChipNo: number | null;
+  /** Цвет статуса профиля. */
+  statusColor: string | null;
   status: 'active' | 'blocked';
   verificationStatus: VerificationStatus;
   createdAt: Date;
@@ -49,6 +51,7 @@ export function toPublicUser(user: UserRecord): PublicUser {
     statusKind: (user as { statusKind?: string | null }).statusKind ?? null,
     statusText: (user as { statusText?: string | null }).statusText ?? null,
     goldChipNo: (user as { goldChipNo?: number | null }).goldChipNo ?? null,
+    statusColor: (user as { statusColor?: string | null }).statusColor ?? null,
     status: user.status as 'active' | 'blocked',
     verificationStatus: user.verificationStatus as VerificationStatus,
     createdAt: user.createdAt,

@@ -135,6 +135,11 @@ export interface ShopItem {
   title: string;
   description: string;
   price: number;
+  basePrice: number;
+  priceWeeks: number;
+  series: string | null;
+  metal: string | null;
+  presets: Array<{ text: string; color: string }>;
   kind: string;
   currency: 'tickets' | 'chips';
   scene: ShopScene | null;
@@ -284,8 +289,17 @@ export interface PublicProfile {
   statusKind: string | null;
   /** Текст статуса вместо «Игрок». */
   statusText: string | null;
+  /** Цвет статуса. */
+  statusColor: string | null;
   /** Номер золотой фишки. */
   goldChipNo: number | null;
+  /** Коллекционные фишки игрока. */
+  collectibles: Array<{
+    itemId: string;
+    title: string;
+    serial: number | null;
+    createdAt: string;
+  }>;
   age: number | null;
   about: string | null;
   bannerColor: string;
@@ -877,10 +891,10 @@ export const api = {
     request<{ week: number; rake: number; pool: number }>('/api/rating/prize'),
 
 
-  setStatus: (text: string) =>
+  setStatus: (text: string, color?: string) =>
     request<{ statusText: string }>('/api/profile/status', {
       method: 'PATCH',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, color }),
     }),
 
   changeNickname: (nickname: string) =>

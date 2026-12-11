@@ -8,6 +8,9 @@ import { credit, debit, getWallet } from './wallet';
 /** Сколько дней считаем «неделей» для лимитов магазина. */
 const WEEK_DAYS = 7;
 
+/** Палитра своего статуса. */
+export const STATUS_COLORS = ['#ff2a2a', '#41ba41', '#ff7500', '#4c9aff', '#e9d3a0'];
+
 /** Готовые статусы клуба: входят в товар «Готовый статус». */
 export const STATUS_PRESETS = [
   'Лимпую с 72',
@@ -49,6 +52,15 @@ export interface ShopItemView {
   remaining: number | null;
   /** Уже куплено игроком: повторно не продаём. */
   owned: boolean;
+  /** Базовая цена серии. */
+  basePrice: number;
+  /** Сколько недель прошло: цена растёт. */
+  priceWeeks: number;
+  /** Серия и металл коллекционной. */
+  series: string | null;
+  metal: string | null;
+  /** Готовые статусы с цветом (для товара «Готовый статус»). */
+  presets: Array<{ text: string; color: string }>;
   available: boolean;
   reason: string | null;
 }
@@ -110,16 +122,47 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
       const currency: 'tickets' | 'chips' = item.currency === 'chips' ? 'chips' : 'tickets';
       const have = currency === 'chips' ? wallet.balance : balance;
 
-      const payload = (item.payload as { total?: number } | null) ?? {};
+      const payload = (item.payload as {
+        total?: number;
+        growth?: number;
+        series?: string;
+        metal?: string;
+        presets?: Array<{ text?: string; color?: string } | string>;
+      } | null) ?? {};
+
       const maxTotal = item.kind === 'collectible' ? (payload.total ?? GOLD_CHIP_TOTAL) : null;
       const remaining = maxTotal === null ? null : Math.max(0, maxTotal - (soldMap.get(item.id) ?? 0));
       const owned = ownedSet.has(item.id);
+
+      // Коллекционная серия дорожает на growth за каждую полную неделю.
+      const priceWeeks =
+        item.kind === 'collectible'
+          ? Math.floor((Date.now() - item.createdAt.getTime()) / WEEK_DAYS / 24 / 60 / 60 / 1000)
+          : 0;
+      const growth = payload.growth ?? 0.1;
+      const price =
+        item.kind === 'collectible'
+          ? Math.round(item.price * Math.min(3, 1 + growth * Math.max(0, priceWeeks)))
+          : item.price;
+
+      const presets = Array.isArray(payload.presets)
+        ? payload.presets.map((entry) =>
+            typeof entry === 'string'
+              ? { text: entry, color: '#ff2a2a' }
+              : { text: entry.text ?? '', color: entry.color ?? '#ff2a2a' },
+          )
+        : [];
 
       return {
         id: item.id,
         title: item.title,
         description: item.description,
-        price: item.price,
+        price,
+        basePrice: item.price,
+        priceWeeks: Math.max(0, priceWeeks),
+        series: payload.series ?? null,
+        metal: payload.metal ?? null,
+        presets,
         kind: item.kind,
         currency,
         scene: (item.scene as ShopScene | null) ?? null,
@@ -129,7 +172,7 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
         maxTotal,
         remaining,
         owned,
-        available: mode === 'live' && !limitReached && !owned && (remaining === null || remaining > 0) && have >= item.price,
+        available: mode === 'live' && !limitReached && !owned && (remaining === null || remaining > 0) && have >= price,
         reason:
           mode !== 'live'
             ? 'Магазин скоро откроется'
@@ -139,7 +182,7 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
                 ? 'Серия распродана'
                 : limitReached
                   ? 'Лимит на неделю исчерпан'
-                  : have < item.price
+                  : have < price
                 ? currency === 'chips'
                   ? 'Недостаточно фишек'
                   : 'Недостаточно билетов'
@@ -147,6 +190,21 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
       };
     }),
   };
+}
+
+/** Цена серии: растёт на growth за каждую полную неделю, максимум ×3. */
+export function collectiblePrice(item: {
+  kind: string;
+  price: number;
+  payload: unknown;
+  createdAt: Date;
+}): number {
+  if (item.kind !== 'collectible') return item.price;
+  const payload = (item.payload as { growth?: number } | null) ?? {};
+  const weeks = Math.floor(
+    (Date.now() - item.createdAt.getTime()) / (WEEK_DAYS * 24 * 60 * 60 * 1000),
+  );
+  return Math.round(item.price * Math.min(3, 1 + (payload.growth ?? 0.1) * Math.max(0, weeks)));
 }
 
 export interface BuyResult {
@@ -195,7 +253,10 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
   }
 
   // Коллекционные: серия ограничена, одному игроку — один экземпляр.
-  const itemPayload = (item.payload as { total?: number; presets?: string[] } | null) ?? {};
+  const itemPayload = (item.payload as {
+    total?: number;
+    presets?: Array<{ text?: string; color?: string } | string>;
+  } | null) ?? {};
 
   if (item.kind === 'collectible') {
     const [mine] = await db
@@ -240,13 +301,14 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
   }
 
   const currency = item.currency === 'chips' ? 'chips' : 'tickets';
+  const price = collectiblePrice(item);
 
   if (currency === 'chips') {
     // Цена в фишках — реальные деньги клуба. Списываем ровно цену каталога.
     try {
       await debit(db, {
         userId,
-        amount: item.price,
+        amount: price,
         reason: 'club_purchase',
         note: `магазин: ${item.title}`,
       });
@@ -254,13 +316,27 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
       return { ok: false, error: 'Недостаточно фишек', balance: await getTicketBalance(db, userId) };
     }
   } else {
-    const paid = await spendTickets(db, userId, item.price, `покупка «${item.title}»`);
+    const paid = await spendTickets(db, userId, price, `покупка «${item.title}»`);
     if (!paid.ok) {
       return { ok: false, error: 'Недостаточно билетов', balance: paid.balance };
     }
   }
 
-  await db.insert(shopPurchases).values({ userId, itemId: item.id, price: item.price });
+  let serial: number | null = null;
+  if (item.kind === 'collectible') {
+    const [sold] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(shopPurchases)
+      .where(eq(shopPurchases.itemId, item.id));
+    serial = Number(sold?.count ?? 0) + 1;
+  }
+
+  await db.insert(shopPurchases).values({
+    userId,
+    itemId: item.id,
+    price,
+    serial,
+  });
 
   // Эффект покупки: без него товар был бы просто строчкой в истории.
   if (item.kind === 'chips' && item.amount && item.amount > 0) {
@@ -298,33 +374,33 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
       .where(eq(users.id, userId));
   }
 
-  if (item.kind === 'collectible') {
-    // Номер выдаём по числу уже проданных экземпляров: 1..10.
-    const [sold] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(shopPurchases)
-      .where(eq(shopPurchases.itemId, item.id));
-
-    const serial = Math.max(1, Number(sold?.count ?? 0));
-
-    await db
-      .update(users)
-      .set({ goldChipNo: serial })
-      .where(eq(users.id, userId));
+  if (item.kind === 'collectible' && serial !== null) {
+    // Номер уже в покупке. Для золотой серии дублируем в профиль.
+    if (item.id === 'gold_chip') {
+      await db
+        .update(users)
+        .set({ goldChipNo: serial })
+        .where(eq(users.id, userId));
+    }
   }
 
   if (item.kind === 'status_custom') {
     await db
       .update(users)
-      .set({ statusKind: 'custom', statusText: null })
+      .set({ statusKind: 'custom', statusText: null, statusColor: null })
       .where(eq(users.id, userId));
   }
 
   if (item.kind === 'status_preset') {
-    const presets = itemPayload.presets ?? [...STATUS_PRESETS];
+    const presets = (itemPayload.presets ?? []).map((entry) =>
+      typeof entry === 'string'
+        ? { text: entry, color: '#ff2a2a' }
+        : { text: entry.text ?? '', color: entry.color ?? '#ff2a2a' },
+    );
+    const first = presets[0] ?? { text: STATUS_PRESETS[0], color: '#ff2a2a' };
     await db
       .update(users)
-      .set({ statusKind: 'preset', statusText: presets[0] ?? null })
+      .set({ statusKind: 'preset', statusText: first.text, statusColor: first.color })
       .where(eq(users.id, userId));
   }
 
