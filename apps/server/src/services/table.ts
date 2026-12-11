@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   SessionManager,
   bootstrapSession,
@@ -288,7 +288,15 @@ export class TableRuntime {
       isBot: row.isBot,
     }));
 
+    const maxHandRows = await db
+      .select({ value: sql<number>`coalesce(max(${hands.handNumber}), 0)::int` })
+      .from(hands)
+      .where(eq(hands.tableId, tableId));
+
     const runtime = new TableRuntime(table as TableRow, players);
+    // После рестарта счётчик руки начинается с нуля, а в базе уже есть
+    // раздачи. Иначе история получает дубли номеров.
+    runtime.primeHandNumber(Number(maxHandRows[0]?.value ?? 0));
     runtimes.set(tableId, runtime);
 
     // Пустой кэш-стол сразу занимают боты: клуб не выглядит мёртвым,
@@ -1317,6 +1325,16 @@ export class TableRuntime {
     if (this.table.kind === 'tournament' && this.table.tournamentId) {
       await balanceTournamentTables(db, this.table.tournamentId);
     }
+  }
+
+  /** Номер следующей руки продолжается с истории, а не с нуля. */
+  primeHandNumber(value: number): void {
+    this.handNumber = Math.max(this.handNumber, value);
+  }
+
+  /** Текущий счётчик рук, для тестов восстановления. */
+  get handCounter(): number {
+    return this.handNumber;
   }
 
   /** Стек игрока за столом или null, если он не сидит. */

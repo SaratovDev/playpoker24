@@ -63,6 +63,9 @@ const EnvSchema = z.object({
    * Пример: `E:\club-backups` или папка облачного диска.
    */
   BACKUP_MIRROR_DIR: optionalText(),
+
+  /** Если задан — /metrics требует Authorization: Bearer <токен>. */
+  METRICS_TOKEN: optionalText(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -192,6 +192,9 @@ export const hands = pgTable(
     bigBlind: integer('big_blind').notNull().default(0),
     startedAt: ts('started_at').notNull().defaultNow(),
     endedAt: ts('ended_at'),
+    /** Раздача отменена при рестарте: состояние руки жило только в памяти. */
+    abortedAt: ts('aborted_at'),
+    abortReason: text('abort_reason'),
   },
   (t) => [index('hands_table_number_idx').on(t.tableId, t.handNumber)],
 );
