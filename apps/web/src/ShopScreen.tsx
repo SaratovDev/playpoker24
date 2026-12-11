@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type PublicUser, type ShopItem, type ShopView } from './api';
 import { ShopIcon } from './ShopIcons';
+import { StatusPicker } from './StatusPicker';
 
 interface ShopScreenProps {
   user: PublicUser;
@@ -35,6 +36,8 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Статус сразу после покупки: не отправляем игрока в профиль.
+  const [statusItem, setStatusItem] = useState<ShopItem | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -59,7 +62,13 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
 
     try {
       await api.buyShopItem(item.id);
-      setNotice(`Куплено: ${item.title}`);
+
+      // Статус покупают, чтобы сразу его поставить — открываем выбор.
+      if (item.kind === 'status_custom' || item.kind === 'status_preset') {
+        setStatusItem(item);
+      } else {
+        setNotice(`Куплено: ${item.title}`);
+      }
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось купить');
@@ -175,6 +184,17 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
           );
         })}
       </section>
+
+      {statusItem && (
+        <StatusPicker
+          item={statusItem}
+          onClose={() => setStatusItem(null)}
+          onSaved={(value) => {
+            setStatusItem(null);
+            setNotice(`Статус установлен: ${value}`);
+          }}
+        />
+      )}
 
       {shop !== null && shop.items.length === 0 && (
         <p className="brutal-text is-dim">Витрина пока пуста.</p>
