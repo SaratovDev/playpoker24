@@ -9962,3 +9962,29 @@ body {
 .bot-arena .brutal-link:hover {
   color: #fff;
 }
+
+/* ������� ������� � ������� �����. */
+.status-chip {
+  padding: 8px 10px;
+  border: 2px solid #1a1a1a;
+  background: #000;
+  color: #fff;
+  font-family: var(--brutal-font);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.status-chip.is-active {
+  border-color: var(--brutal-red);
+  background: var(--brutal-red);
+  color: #000;
+}
+
+.profile-trophy.is-gold {
+  color: #e9d3a0;
+  border-color: rgba(233, 211, 160, 0.6);
+  font-family: var(--brutal-font);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}

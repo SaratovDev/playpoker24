@@ -7,6 +7,9 @@ export interface PublicUser {
   role: Role;
   /** Порядковый номер регистрации в клубе. */
   registrationNumber: number | null;
+  statusKind: string | null;
+  statusText: string | null;
+  goldChipNo: number | null;
   status: 'active' | 'blocked';
   verificationStatus: VerificationStatus;
   createdAt: string;
@@ -138,6 +141,12 @@ export interface ShopItem {
   amount: number | null;
   limitPerWeek: number | null;
   bought: number;
+  /** Сколько всего в серии (коллекционные). */
+  maxTotal: number | null;
+  /** Сколько осталось в серии. */
+  remaining: number | null;
+  /** Уже куплено игроком. */
+  owned: boolean;
   available: boolean;
   reason: string | null;
 }
@@ -271,6 +280,12 @@ export interface PublicProfile {
   status: string;
   /** unverified | verified | rejected — синяя галочка в профиле. */
   verificationStatus: string;
+  /** Купленный статус: custom или preset. */
+  statusKind: string | null;
+  /** Текст статуса вместо «Игрок». */
+  statusText: string | null;
+  /** Номер золотой фишки. */
+  goldChipNo: number | null;
   age: number | null;
   about: string | null;
   bannerColor: string;
@@ -861,6 +876,12 @@ export const api = {
   getRatingPrize: () =>
     request<{ week: number; rake: number; pool: number }>('/api/rating/prize'),
 
+
+  setStatus: (text: string) =>
+    request<{ statusText: string }>('/api/profile/status', {
+      method: 'PATCH',
+      body: JSON.stringify({ text }),
+    }),
 
   changeNickname: (nickname: string) =>
     request<{ ok: boolean; nickname: string }>('/api/profile/nickname', {

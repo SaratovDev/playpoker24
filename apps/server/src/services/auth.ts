@@ -24,6 +24,12 @@ export interface PublicUser {
   role: Role;
   /** Порядковый номер регистрации в клубе (у первых игроков). */
   registrationNumber: number | null;
+  /** Купленный статус: custom — свой текст, preset — готовый. */
+  statusKind: string | null;
+  /** Текст статуса вместо «Игрок». */
+  statusText: string | null;
+  /** Номер коллекционной золотой фишки. */
+  goldChipNo: number | null;
   status: 'active' | 'blocked';
   verificationStatus: VerificationStatus;
   createdAt: Date;
@@ -40,6 +46,9 @@ export function toPublicUser(user: UserRecord): PublicUser {
     nickname: user.nickname,
     role: user.role as Role,
     registrationNumber: (user as { registrationNumber?: number | null }).registrationNumber ?? null,
+    statusKind: (user as { statusKind?: string | null }).statusKind ?? null,
+    statusText: (user as { statusText?: string | null }).statusText ?? null,
+    goldChipNo: (user as { goldChipNo?: number | null }).goldChipNo ?? null,
     status: user.status as 'active' | 'blocked',
     verificationStatus: user.verificationStatus as VerificationStatus,
     createdAt: user.createdAt,

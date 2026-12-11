@@ -141,12 +141,23 @@ export function ShopScreen({ user }: ShopScreenProps): React.JSX.Element {
                       ? 'Скоро'
                       : busyId === item.id
                         ? 'Покупаю…'
-                        : item.available
-                          ? 'Купить'
-                          : 'Недоступно'}
+                        : item.owned
+                          ? 'Куплено'
+                          : item.remaining === 0
+                            ? 'Распродано'
+                            : item.available
+                              ? 'Купить'
+                              : 'Недоступно'}
                   </button>
                 </div>
 
+                {!soon && item.maxTotal !== null && (
+                  <p className="shop-item-limit">
+                    {item.owned
+                      ? 'Уже у вас'
+                      : `осталось ${item.remaining ?? 0} из ${item.maxTotal}`}
+                  </p>
+                )}
                 {!soon && item.reason && <p className="shop-item-reason">{item.reason}</p>}
                 {!soon && item.limitPerWeek !== null && (
                   <p className="shop-item-limit">

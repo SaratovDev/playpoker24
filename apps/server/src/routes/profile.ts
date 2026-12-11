@@ -8,6 +8,7 @@ import { parseBody } from '../http/validation';
 import { getWallet } from '../services/wallet';
 import { achievementCatalog } from '../services/achievements';
 import { badRequest, conflict } from '../lib/errors';
+import { STATUS_MAX_LENGTH, STATUS_PRESETS } from '../services/shop';
 
 const NicknameParams = z.object({ nickname: z.string().trim().min(1).max(32) });
 
@@ -50,6 +51,9 @@ async function findUserByNickname(db: Awaited<ReturnType<typeof getDb>>, nicknam
       bannerUnlocks: users.bannerUnlocks,
       trophy: users.trophy,
       nicknameChangeCredits: users.nicknameChangeCredits,
+      statusKind: users.statusKind,
+      statusText: users.statusText,
+      goldChipNo: users.goldChipNo,
       createdAt: users.createdAt,
     })
     .from(users)
@@ -106,6 +110,9 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
         verificationStatus: target.verificationStatus,
         age: target.age,
         about: target.about,
+        statusKind: target.statusKind,
+        statusText: target.statusText,
+        goldChipNo: target.goldChipNo,
         bannerColor: target.bannerColor,
         createdAt: target.createdAt,
         balance: wallet.balance,
@@ -252,6 +259,39 @@ export async function profileRoutes(app: FastifyInstance): Promise<void> {
    * Смена ника. Покупается в магазине: одна покупка = одна смена.
    * Ник участвует в ссылке /@ник, поэтому проверяем формат и уникальность.
    */
+  /** Статус вместо «Игрок»: свой текст до 40 символов или один из готовых. */
+  app.patch('/api/profile/status', { preHandler: authenticate }, async (request) => {
+    const body = parseBody(z.object({ text: z.string().max(200) }), request.body);
+    const { user } = getAuth(request);
+    const db = await getDb();
+
+    const [me] = await db
+      .select({ statusKind: users.statusKind })
+      .from(users)
+      .where(eq(users.id, user.id));
+
+    if (!me?.statusKind) {
+      throw badRequest('status_not_owned', 'Сначала купите статус в магазине');
+    }
+
+    const text = body.text.trim();
+
+    if (me.statusKind === 'custom') {
+      if (text.length < 1 || text.length > STATUS_MAX_LENGTH) {
+        throw badRequest('bad_status', `Свой статус — от 1 до ${STATUS_MAX_LENGTH} символов`);
+      }
+    } else if (!(STATUS_PRESETS as readonly string[]).includes(text)) {
+      throw badRequest('bad_status', 'Выберите один из готовых статусов');
+    }
+
+    await db
+      .update(users)
+      .set({ statusText: text, updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+
+    return { statusText: text };
+  });
+
   app.patch('/api/profile/nickname', { preHandler: authenticate }, async (request) => {
     const body = parseBody(NicknameUpdate, request.body);
     const { user } = getAuth(request);

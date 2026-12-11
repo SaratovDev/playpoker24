@@ -74,6 +74,7 @@ export function PublicProfileScreen({
 
   const wall = bannerColor(profile?.bannerColor);
   const role = profile?.role ?? 'player';
+const statusLine = profile?.statusText ?? ROLE_LABEL[role] ?? role;
 
   return (
     <main className="page brutal-page">
@@ -111,7 +112,7 @@ export function PublicProfileScreen({
                     </svg>
                   </span>
                 )}
-                {ROLE_LABEL[role] ?? role}
+                {statusLine}
               </span>
               <span className="profile-wall-meta">
                 {ageLabel(profile.age, profile.createdAt)}

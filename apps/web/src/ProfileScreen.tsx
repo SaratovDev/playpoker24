@@ -18,6 +18,8 @@ import {
   bannerColor,
 } from './profile-shared';
 
+const STATUS_PRESETS = ['Лимпую с 72', 'Играю по дисциплине', 'Агрессивный подход'] as const;
+
 interface ProfileScreenProps {
   user: PublicUser;
   onOpenHistory: () => void;
@@ -42,6 +44,7 @@ export function ProfileScreen({
   const [about, setAbout] = useState('');
   const [banner, setBanner] = useState('burgundy');
   const [newNickname, setNewNickname] = useState('');
+  const [statusDraft, setStatusDraft] = useState('');
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [soundLevel, setSoundLevel] = useState(Math.round(soundVolume() * 100));
   const [busy, setBusy] = useState(false);
@@ -60,6 +63,7 @@ export function ProfileScreen({
       setAge(data.age ? String(data.age) : '');
       setAbout(data.about ?? '');
       setBanner(data.bannerColor || 'burgundy');
+      setStatusDraft(data.statusText ?? '');
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось загрузить профиль');
@@ -86,6 +90,11 @@ export function ProfileScreen({
         about: about.trim() ? about.trim() : null,
         bannerColor: banner,
       });
+
+      // Статус сохраняем только если он куплен и изменился.
+      if (profile?.statusKind && statusDraft.trim() !== (profile.statusText ?? '')) {
+        await api.setStatus(statusDraft.trim());
+      }
       setNotice('Профиль сохранён');
       setEditing(false);
       await load();
@@ -153,11 +162,18 @@ export function ProfileScreen({
                 </svg>
               </span>
             )}
-            {(profile?.role ?? user.role) === 'super_admin'
-              ? 'Звезда Смерти'
-              : (ROLE_LABEL[profile?.role ?? user.role] ?? user.role)}
+            {profile?.statusText
+              ? profile.statusText
+              : (profile?.role ?? user.role) === 'super_admin'
+                ? 'Звезда Смерти'
+                : (ROLE_LABEL[profile?.role ?? user.role] ?? user.role)}
           </span>
           <span className="profile-wall-meta">{ageLabel(profile?.age, profile?.createdAt)}</span>
+          {profile?.goldChipNo && (
+            <span className="profile-trophy is-gold" title="Золотая фишка">
+              <span>№{profile.goldChipNo}</span>
+            </span>
+          )}
           {profile?.trophy && (
             <span className="profile-trophy" title="Коллекционная фишка">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -252,6 +268,42 @@ export function ProfileScreen({
               </div>
               <span className="brutal-hint">уникальные стенки — в магазине</span>
             </div>
+
+            {profile?.statusKind === 'custom' && (
+              <label className="brutal-field">
+                <span>Статус (до 40 символов)</span>
+                <input
+                  className="brutal-input"
+                  maxLength={40}
+                  placeholder="Игрок"
+                  value={statusDraft}
+                  onChange={(event) => setStatusDraft(event.target.value)}
+                />
+                <span className="brutal-hint">{statusDraft.length}/40</span>
+              </label>
+            )}
+
+            {profile?.statusKind === 'preset' && (
+              <div className="brutal-field">
+                <span>Готовый статус</span>
+                <div className="banner-picker">
+                  {STATUS_PRESETS.map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={statusDraft === value ? 'status-chip is-active' : 'status-chip'}
+                      onClick={() => setStatusDraft(value)}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!profile?.statusKind && (
+              <p className="brutal-hint">Статус вместо «Игрок» покупается в магазине</p>
+            )}
 
             <div className="profile-edit-actions">
               <button

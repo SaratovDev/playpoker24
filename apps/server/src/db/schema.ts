@@ -36,6 +36,12 @@ export const users = pgTable(
     verifiedBy: uuid('verified_by'),
     verifiedAt: ts('verified_at'),
     isBot: boolean('is_bot').notNull().default(false),
+    /** Купленный статус: custom — свой текст, preset — один из готовых. */
+    statusKind: text('status_kind'),
+    /** Текст статуса вместо «Игрок»; до 40 символов. */
+    statusText: text('status_text'),
+    /** Номер коллекционной золотой фишки: 1..10. */
+    goldChipNo: integer('gold_chip_no'),
     age: integer('age'),
     about: text('about'),
     bannerColor: text('banner_color').notNull().default('burgundy'),

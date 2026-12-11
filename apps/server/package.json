@@ -33,7 +33,8 @@
     "test:sounds": "tsx src/scripts/test-sounds.ts",
     "test:reset": "tsx src/scripts/test-reset.ts",
     "test:bots": "tsx src/scripts/test-bots.ts",
-    "test:arena": "tsx src/scripts/test-arena.ts"
+    "test:arena": "tsx src/scripts/test-arena.ts",
+    "test:shop": "tsx src/scripts/test-shop-statuses.ts"
   },
   "dependencies": {
     "@club/engine": "workspace:*",

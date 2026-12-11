@@ -8,6 +8,19 @@ import { credit, debit, getWallet } from './wallet';
 /** Сколько дней считаем «неделей» для лимитов магазина. */
 const WEEK_DAYS = 7;
 
+/** Готовые статусы клуба: входят в товар «Готовый статус». */
+export const STATUS_PRESETS = [
+  'Лимпую с 72',
+  'Играю по дисциплине',
+  'Агрессивный подход',
+] as const;
+
+/** Длина своего статуса. */
+export const STATUS_MAX_LENGTH = 40;
+
+/** Сколько всего золотых фишек в серии. */
+export const GOLD_CHIP_TOTAL = 10;
+
 export interface ShopScene {
   face: [string, string];
   back: string;
@@ -30,6 +43,12 @@ export interface ShopItemView {
   amount: number | null;
   limitPerWeek: number | null;
   bought: number;
+  /** Сколько всего экземпляров в серии (только для коллекционных). */
+  maxTotal: number | null;
+  /** Сколько осталось в серии. */
+  remaining: number | null;
+  /** Уже куплено игроком: повторно не продаём. */
+  owned: boolean;
   available: boolean;
   reason: string | null;
 }
@@ -66,6 +85,21 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
 
   const boughtMap = new Map(bought.map((row) => [row.itemId, Number(row.count)]));
 
+  // Коллекционные: сколько уже продано во всей серии и что есть у игрока.
+  const [collectibleRows, ownedRows] = await Promise.all([
+    db
+      .select({ itemId: shopPurchases.itemId, count: sql<number>`count(*)::int` })
+      .from(shopPurchases)
+      .groupBy(shopPurchases.itemId),
+    db
+      .select({ itemId: shopPurchases.itemId })
+      .from(shopPurchases)
+      .where(eq(shopPurchases.userId, userId)),
+  ]);
+
+  const soldMap = new Map(collectibleRows.map((row) => [row.itemId, Number(row.count)]));
+  const ownedSet = new Set(ownedRows.map((row) => row.itemId));
+
   return {
     mode,
     balance,
@@ -75,6 +109,11 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
       const limitReached = item.limitPerWeek !== null && taken >= item.limitPerWeek;
       const currency: 'tickets' | 'chips' = item.currency === 'chips' ? 'chips' : 'tickets';
       const have = currency === 'chips' ? wallet.balance : balance;
+
+      const payload = (item.payload as { total?: number } | null) ?? {};
+      const maxTotal = item.kind === 'collectible' ? (payload.total ?? GOLD_CHIP_TOTAL) : null;
+      const remaining = maxTotal === null ? null : Math.max(0, maxTotal - (soldMap.get(item.id) ?? 0));
+      const owned = ownedSet.has(item.id);
 
       return {
         id: item.id,
@@ -87,13 +126,20 @@ export async function getShop(db: Db, userId: string): Promise<ShopView> {
         amount: item.amount,
         limitPerWeek: item.limitPerWeek,
         bought: taken,
-        available: mode === 'live' && !limitReached && have >= item.price,
+        maxTotal,
+        remaining,
+        owned,
+        available: mode === 'live' && !limitReached && !owned && (remaining === null || remaining > 0) && have >= item.price,
         reason:
           mode !== 'live'
             ? 'Магазин скоро откроется'
-            : limitReached
-              ? 'Лимит на неделю исчерпан'
-              : have < item.price
+            : owned
+              ? 'Уже куплено'
+              : remaining !== null && remaining <= 0
+                ? 'Серия распродана'
+                : limitReached
+                  ? 'Лимит на неделю исчерпан'
+                  : have < item.price
                 ? currency === 'chips'
                   ? 'Недостаточно фишек'
                   : 'Недостаточно билетов'
@@ -145,6 +191,42 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
         error: 'Лимит на неделю исчерпан',
         balance: await getTicketBalance(db, userId),
       };
+    }
+  }
+
+  // Коллекционные: серия ограничена, одному игроку — один экземпляр.
+  const itemPayload = (item.payload as { total?: number; presets?: string[] } | null) ?? {};
+
+  if (item.kind === 'collectible') {
+    const [mine] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(shopPurchases)
+      .where(and(eq(shopPurchases.userId, userId), eq(shopPurchases.itemId, item.id)));
+
+    if (Number(mine?.count ?? 0) > 0) {
+      return { ok: false, error: 'Этот экземпляр у вас уже есть', balance: await getTicketBalance(db, userId) };
+    }
+
+    const [sold] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(shopPurchases)
+      .where(eq(shopPurchases.itemId, item.id));
+
+    const total = itemPayload.total ?? GOLD_CHIP_TOTAL;
+    if (Number(sold?.count ?? 0) >= total) {
+      return { ok: false, error: 'Серия распродана', balance: await getTicketBalance(db, userId) };
+    }
+  }
+
+  if (item.kind === 'status_custom' || item.kind === 'status_preset') {
+    const [me] = await db
+      .select({ statusKind: users.statusKind })
+      .from(users)
+      .where(eq(users.id, userId));
+
+    const wanted = item.kind === 'status_custom' ? 'custom' : 'preset';
+    if (me?.statusKind === wanted) {
+      return { ok: false, error: 'Этот статус уже куплен', balance: await getTicketBalance(db, userId) };
     }
   }
 
@@ -213,6 +295,36 @@ export async function buyItem(db: Db, userId: string, itemId: string): Promise<B
     await db
       .update(users)
       .set({ nicknameChangeCredits: sql`${users.nicknameChangeCredits} + 1` })
+      .where(eq(users.id, userId));
+  }
+
+  if (item.kind === 'collectible') {
+    // Номер выдаём по числу уже проданных экземпляров: 1..10.
+    const [sold] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(shopPurchases)
+      .where(eq(shopPurchases.itemId, item.id));
+
+    const serial = Math.max(1, Number(sold?.count ?? 0));
+
+    await db
+      .update(users)
+      .set({ goldChipNo: serial })
+      .where(eq(users.id, userId));
+  }
+
+  if (item.kind === 'status_custom') {
+    await db
+      .update(users)
+      .set({ statusKind: 'custom', statusText: null })
+      .where(eq(users.id, userId));
+  }
+
+  if (item.kind === 'status_preset') {
+    const presets = itemPayload.presets ?? [...STATUS_PRESETS];
+    await db
+      .update(users)
+      .set({ statusKind: 'preset', statusText: presets[0] ?? null })
       .where(eq(users.id, userId));
   }
 
