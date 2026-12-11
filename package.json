@@ -27,7 +27,7 @@
     "test:backup": "pnpm --filter @club/server test:backup",
     "test:rebuy": "pnpm --filter @club/server test:rebuy",
     "test:rating": "pnpm --filter @club/server test:rating",
-    "test": "pnpm test:betting && pnpm test:money && pnpm test:settle && pnpm test:backup && pnpm test:rebuy && pnpm test:rating && pnpm test:sounds && pnpm test:reset && pnpm test:bots && pnpm test:arena && pnpm test:shop",
+    "test": "pnpm test:betting && pnpm test:money && pnpm test:settle && pnpm test:backup && pnpm test:rebuy && pnpm test:rating && pnpm test:sounds && pnpm test:reset && pnpm test:bots && pnpm test:arena && pnpm test:shop && pnpm test:tournament",
     "backup": "pnpm --filter @club/server backup",
     "restore": "pnpm --filter @club/server restore",
     "wallet:audit": "pnpm --filter @club/server wallet:audit",
@@ -39,7 +39,8 @@
     "test:reset": "pnpm --filter @club/server test:reset",
     "test:bots": "pnpm --filter @club/server test:bots",
     "test:arena": "pnpm --filter @club/server test:arena",
-    "test:shop": "pnpm --filter @club/server test:shop"
+    "test:shop": "pnpm --filter @club/server test:shop",
+    "test:tournament": "pnpm --filter @club/server test:tournament"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1"

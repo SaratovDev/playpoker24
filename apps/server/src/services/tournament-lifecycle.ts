@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import {
   pokerTables,
@@ -54,8 +54,10 @@ export async function prepareTables(
   const firstSmall = levels[0]?.smallBlind ?? 5;
   const firstBig = levels[0]?.bigBlind ?? 10;
 
-  const perTable = 9;
-  const tablesCount = Math.ceil(entries.length / perTable);
+  // Максимум 9 за столом, но рассаживаем равномерно: 10 игроков — это
+  // 5+5, а не 9+1, иначе второй стол не может начать раздачу.
+  const tablesCount = Math.ceil(entries.length / 9);
+  const perTable = Math.ceil(entries.length / tablesCount);
   const created: string[] = [];
 
   for (let tableNo = 0; tableNo < tablesCount; tableNo += 1) {
@@ -161,6 +163,61 @@ export async function startTournamentNow(
   return { tables, level: currentLevel(tournament.id) };
 }
 
+/** Призовой фонд: бай-ины + ре-энтри + аддоны (все списаны с кошельков). */
+export function prizeFund(tournament: {
+  buyin: number;
+  addonPrice: number;
+}, entries: Array<{ reentries: number; addons: number }>): number {
+  return entries.reduce(
+    (sum, entry) =>
+      sum + tournament.buyin * (1 + entry.reentries) + tournament.addonPrice * entry.addons,
+    0,
+  );
+}
+
+/**
+ * Выбивает игроков из турнира и расставляет места.
+ *
+ * Место — по числу оставшихся в игре: выбил пятым из пяти — получаешь 5-е.
+ * Несколько выбитых за одну раздачу обрабатываем по очереди, чтобы места
+ * не повторялись.
+ */
+export async function eliminatePlayers(
+  db: Db,
+  tournamentId: string,
+  userIds: readonly string[],
+): Promise<Array<{ userId: string; place: number }>> {
+  const result: Array<{ userId: string; place: number }> = [];
+
+  for (const userId of userIds) {
+    const rows = await db
+      .select({ userId: tournamentEntries.userId })
+      .from(tournamentEntries)
+      .where(
+        and(
+          eq(tournamentEntries.tournamentId, tournamentId),
+          inArray(tournamentEntries.status, ['registered', 'playing']),
+        ),
+      );
+
+    const place = rows.length;
+
+    await db
+      .update(tournamentEntries)
+      .set({ status: 'eliminated', place, eliminatedAt: new Date() })
+      .where(
+        and(
+          eq(tournamentEntries.tournamentId, tournamentId),
+          eq(tournamentEntries.userId, userId),
+        ),
+      );
+
+    result.push({ userId, place });
+  }
+
+  return result;
+}
+
 export interface TournamentFinishResult {
   finished: boolean;
   places: Array<{ userId: string; place: number; prize: number }>;
@@ -182,6 +239,7 @@ export async function finishTournamentIfOver(
     .limit(1);
 
   if (!tournament || tournament.status === 'finished') return null;
+  if (tournament.status !== 'running') return null;
 
   const entries = await db
     .select()
@@ -204,7 +262,7 @@ export async function finishTournamentIfOver(
   }
 
   // Пересчитываем места и призы по фактическому фонду.
-  const fund = entries.length * tournament.buyin;
+  const fund = prizeFund(tournament, entries);
   const rake = Math.floor((fund * tournament.rakePercent) / 100);
   const prizePool = fund - rake;
   const payout = (tournament.payoutStructure ?? []) as Array<{

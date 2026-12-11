@@ -10139,3 +10139,68 @@ body {
   gap: 8px;
   margin-top: 18px;
 }
+
+
+/* Список турниров. */
+.tournament-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 2px solid #1a1a1a;
+  background: #050505;
+  margin-bottom: 12px;
+}
+
+.tournament-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tournament-row-name {
+  font-family: var(--brutal-font);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.tournament-status {
+  padding: 3px 8px;
+  border: 1px solid #1a1a1a;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brutal-dim);
+}
+
+.tournament-status.is-registration {
+  border-color: var(--brutal-red);
+  color: #ff6b6b;
+}
+
+.tournament-status.is-running {
+  border-color: #41ba41;
+  color: #41ba41;
+}
+
+.tournament-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 10px;
+  color: var(--brutal-dim);
+}
+
+.tournament-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tournament-result {
+  font-size: 10px;
+  color: var(--brutal-dim);
+}

@@ -8,7 +8,7 @@ import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
 import { credit, debit } from '../services/wallet';
 import { currentLevel, hasClock, startClock, stopClock } from '../services/tournament-clock';
-import { prepareTables, startTournamentNow } from '../services/tournament-lifecycle';
+import { prepareTables, prizeFund, startTournamentNow } from '../services/tournament-lifecycle';
 import { broadcastTable } from '../realtime';
 import { users } from '../db/schema';
 
@@ -48,7 +48,7 @@ const UpdateTournament = z.object({
   maxEntries: z.number().int().min(2).max(2000).nullable().optional(),
 });
 
-/** Поля, которые меняют условия игры: только супер-админ. */
+/** РџРѕР»СЏ, РєРѕС‚РѕСЂС‹Рµ РјРµРЅСЏСЋС‚ СѓСЃР»РѕРІРёСЏ РёРіСЂС‹: С‚РѕР»СЊРєРѕ СЃСѓРїРµСЂ-Р°РґРјРёРЅ. */
 const CONDITION_FIELDS = [
   'buyin',
   'startingStack',
@@ -64,12 +64,12 @@ const StatusBody = z.object({
 });
 
 /**
- * Турниры: создание и анонсы.
+ * РўСѓСЂРЅРёСЂС‹: СЃРѕР·РґР°РЅРёРµ Рё Р°РЅРѕРЅСЃС‹.
  *
- * Пока это фундамент — создание, статусы и карточка в лобби. Регистрация,
- * столы и выплаты придут следующими этапами.
+ * РџРѕРєР° СЌС‚Рѕ С„СѓРЅРґР°РјРµРЅС‚ вЂ” СЃРѕР·РґР°РЅРёРµ, СЃС‚Р°С‚СѓСЃС‹ Рё РєР°СЂС‚РѕС‡РєР° РІ Р»РѕР±Р±Рё. Р РµРіРёСЃС‚СЂР°С†РёСЏ,
+ * СЃС‚РѕР»С‹ Рё РІС‹РїР»Р°С‚С‹ РїСЂРёРґСѓС‚ СЃР»РµРґСѓСЋС‰РёРјРё СЌС‚Р°РїР°РјРё.
  */
-/** Часы в памяти; после рестарта поднимаем их с сохранённой точки. */
+/** Р§Р°СЃС‹ РІ РїР°РјСЏС‚Рё; РїРѕСЃР»Рµ СЂРµСЃС‚Р°СЂС‚Р° РїРѕРґРЅРёРјР°РµРј РёС… СЃ СЃРѕС…СЂР°РЅС‘РЅРЅРѕР№ С‚РѕС‡РєРё. */
 function ensureClock(tournament: {
   id: string;
   status: string;
@@ -103,7 +103,7 @@ function ensureClock(tournament: {
   });
 }
 export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
-  /** Анонсы для лобби. Доступно всем авторизованным. */
+  /** РђРЅРѕРЅСЃС‹ РґР»СЏ Р»РѕР±Р±Рё. Р”РѕСЃС‚СѓРїРЅРѕ РІСЃРµРј Р°РІС‚РѕСЂРёР·РѕРІР°РЅРЅС‹Рј. */
   app.get('/api/tournaments', { preHandler: authenticate }, async (request) => {
     const db = await getDb();
     const { user } = getAuth(request);
@@ -146,7 +146,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  /** Моя заявка на турнир, если регистрация уже открыта. */
+  /** РњРѕСЏ Р·Р°СЏРІРєР° РЅР° С‚СѓСЂРЅРёСЂ, РµСЃР»Рё СЂРµРіРёСЃС‚СЂР°С†РёСЏ СѓР¶Рµ РѕС‚РєСЂС‹С‚Р°. */
   app.get('/api/tournaments/:tournamentId/me', { preHandler: authenticate }, async (request) => {
     const params = parseBody(Params, request.params);
     const { user } = getAuth(request);
@@ -167,8 +167,8 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
-   * Подготовить турнирные столы и рассадить всех записавшихся.
-   * Пока без балансировки: игроки раскладываются по кругу.
+   * РџРѕРґРіРѕС‚РѕРІРёС‚СЊ С‚СѓСЂРЅРёСЂРЅС‹Рµ СЃС‚РѕР»С‹ Рё СЂР°СЃСЃР°РґРёС‚СЊ РІСЃРµС… Р·Р°РїРёСЃР°РІС€РёС…СЃСЏ.
+   * РџРѕРєР° Р±РµР· Р±Р°Р»Р°РЅСЃРёСЂРѕРІРєРё: РёРіСЂРѕРєРё СЂР°СЃРєР»Р°РґС‹РІР°СЋС‚СЃСЏ РїРѕ РєСЂСѓРіСѓ.
    */
   app.post(
     '/api/admin/tournaments/:tournamentId/prepare',
@@ -184,7 +184,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (!tournament) {
-        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+        return reply.code(404).send({ error: 'not_found', message: 'РўСѓСЂРЅРёСЂ РЅРµ РЅР°Р№РґРµРЅ' });
       }
 
       const entries = await db
@@ -194,7 +194,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .orderBy(asc(tournamentEntries.registeredAt));
 
       if (entries.length === 0) {
-        return reply.code(409).send({ error: 'no_players', message: 'Некого рассаживать' });
+        return reply.code(409).send({ error: 'no_players', message: 'РќРµРєРѕРіРѕ СЂР°СЃСЃР°Р¶РёРІР°С‚СЊ' });
       }
 
       const levels = (tournament.blindStructure ?? []) as Array<{ smallBlind?: number; bigBlind?: number }>;
@@ -210,7 +210,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         const [table] = await db
           .insert(pokerTables)
           .values({
-            name: `${tournament.name} · Стол ${tableNo + 1}`,
+            name: `${tournament.name} В· РЎС‚РѕР» ${tableNo + 1}`,
             smallBlind: firstSmall,
             bigBlind: firstBig,
             minBuyin: tournament.startingStack,
@@ -262,7 +262,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       return { tables: created, players: entries.length };
     },
   );
-  /** Записаться на турнир: списание бай-ина с кошелька. */
+  /** Р—Р°РїРёСЃР°С‚СЊСЃСЏ РЅР° С‚СѓСЂРЅРёСЂ: СЃРїРёСЃР°РЅРёРµ Р±Р°Р№-РёРЅР° СЃ РєРѕС€РµР»СЊРєР°. */
   app.post(
     '/api/tournaments/:tournamentId/register',
     { preHandler: authenticate },
@@ -278,12 +278,12 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (!tournament) {
-        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+        return reply.code(404).send({ error: 'not_found', message: 'РўСѓСЂРЅРёСЂ РЅРµ РЅР°Р№РґРµРЅ' });
       }
       if (tournament.status !== 'registration') {
         return reply.code(409).send({
           error: 'registration_closed',
-          message: 'Регистрация на этот турнир закрыта',
+          message: 'Р РµРіРёСЃС‚СЂР°С†РёСЏ РЅР° СЌС‚РѕС‚ С‚СѓСЂРЅРёСЂ Р·Р°РєСЂС‹С‚Р°',
         });
       }
 
@@ -299,7 +299,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (existing.length > 0) {
-        return reply.code(409).send({ error: 'already_registered', message: 'Вы уже записаны' });
+        return reply.code(409).send({ error: 'already_registered', message: 'Р’С‹ СѓР¶Рµ Р·Р°РїРёСЃР°РЅС‹' });
       }
 
       const [seats] = await db
@@ -308,7 +308,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .where(eq(tournamentEntries.tournamentId, params.tournamentId));
 
       if (tournament.maxEntries !== null && Number(seats?.value ?? 0) >= tournament.maxEntries) {
-        return reply.code(409).send({ error: 'tournament_full', message: 'Мест больше нет' });
+        return reply.code(409).send({ error: 'tournament_full', message: 'РњРµСЃС‚ Р±РѕР»СЊС€Рµ РЅРµС‚' });
       }
 
       try {
@@ -316,12 +316,12 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
           userId: user.id,
           amount: tournament.buyin,
           reason: 'tournament_entry',
-          note: `вход в турнир «${tournament.name}»`,
+          note: `РІС…РѕРґ РІ С‚СѓСЂРЅРёСЂ В«${tournament.name}В»`,
         });
       } catch {
         return reply.code(402).send({
           error: 'insufficient_funds',
-          message: 'Недостаточно фишек для бай-ина',
+          message: 'РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ С„РёС€РµРє РґР»СЏ Р±Р°Р№-РёРЅР°',
         });
       }
 
@@ -345,7 +345,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /** Отменить заявку и вернуть бай-ин, пока регистрация открыта. */
+  /** РћС‚РјРµРЅРёС‚СЊ Р·Р°СЏРІРєСѓ Рё РІРµСЂРЅСѓС‚СЊ Р±Р°Р№-РёРЅ, РїРѕРєР° СЂРµРіРёСЃС‚СЂР°С†РёСЏ РѕС‚РєСЂС‹С‚Р°. */
   app.post(
     '/api/tournaments/:tournamentId/unregister',
     { preHandler: authenticate },
@@ -363,7 +363,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       if (!tournament || tournament.status !== 'registration') {
         return reply.code(409).send({
           error: 'registration_closed',
-          message: 'Отменить заявку можно только до старта',
+          message: 'РћС‚РјРµРЅРёС‚СЊ Р·Р°СЏРІРєСѓ РјРѕР¶РЅРѕ С‚РѕР»СЊРєРѕ РґРѕ СЃС‚Р°СЂС‚Р°',
         });
       }
 
@@ -378,21 +378,21 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .returning({ id: tournamentEntries.id });
 
       if (deleted.length === 0) {
-        return reply.code(404).send({ error: 'not_registered', message: 'Заявки нет' });
+        return reply.code(404).send({ error: 'not_registered', message: 'Р—Р°СЏРІРєРё РЅРµС‚' });
       }
 
       await credit(db, {
         userId: user.id,
         amount: tournament.buyin,
         reason: 'tournament_entry',
-        note: `возврат за турнир «${tournament.name}»`,
+        note: `РІРѕР·РІСЂР°С‚ Р·Р° С‚СѓСЂРЅРёСЂ В«${tournament.name}В»`,
       });
 
       return { ok: true, refunded: tournament.buyin };
     },
   );
 
-  /** Список участников турнира. */
+  /** РЎРїРёСЃРѕРє СѓС‡Р°СЃС‚РЅРёРєРѕРІ С‚СѓСЂРЅРёСЂР°. */
   app.get(
     '/api/tournaments/:tournamentId/players',
     { preHandler: authenticate },
@@ -416,8 +416,8 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       return { players: rows };
     },
   );
-  /** Создать турнир. Только админ клуба. */
-  /** Полная картина турнира: уровень, участники, столы, призовой фонд. */
+  /** РЎРѕР·РґР°С‚СЊ С‚СѓСЂРЅРёСЂ. РўРѕР»СЊРєРѕ Р°РґРјРёРЅ РєР»СѓР±Р°. */
+  /** РџРѕР»РЅР°СЏ РєР°СЂС‚РёРЅР° С‚СѓСЂРЅРёСЂР°: СѓСЂРѕРІРµРЅСЊ, СѓС‡Р°СЃС‚РЅРёРєРё, СЃС‚РѕР»С‹, РїСЂРёР·РѕРІРѕР№ С„РѕРЅРґ. */
   app.get(
     '/api/tournaments/:tournamentId/overview',
     { preHandler: authenticate },
@@ -433,7 +433,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (!tournament) {
-        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+        return reply.code(404).send({ error: 'not_found', message: 'РўСѓСЂРЅРёСЂ РЅРµ РЅР°Р№РґРµРЅ' });
       }
 
       ensureClock(tournament);
@@ -447,6 +447,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
           place: tournamentEntries.place,
           prize: tournamentEntries.prize,
           reentries: tournamentEntries.reentries,
+          addons: tournamentEntries.addons,
         })
         .from(tournamentEntries)
         .innerJoin(users, eq(tournamentEntries.userId, users.id))
@@ -469,7 +470,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .innerJoin(pokerTables, eq(tableSeats.tableId, pokerTables.id))
         .where(eq(pokerTables.tournamentId, params.tournamentId));
 
-      // Стек в заявке — стартовый; текущий живёт за столом.
+      // РЎС‚РµРє РІ Р·Р°СЏРІРєРµ вЂ” СЃС‚Р°СЂС‚РѕРІС‹Р№; С‚РµРєСѓС‰РёР№ Р¶РёРІС‘С‚ Р·Р° СЃС‚РѕР»РѕРј.
       const liveStacks = new Map<string, number>();
       for (const seat of seats) {
         if (seat.userId) liveStacks.set(seat.userId, seat.stack);
@@ -490,7 +491,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
             )
           : 0;
 
-      const fund = entries.length * tournament.buyin;
+      const fund = prizeFund(tournament, entries);
       const rake = Math.floor((fund * tournament.rakePercent) / 100);
       const prizePool = fund - rake;
       const payout = (tournament.payoutStructure ?? []) as Array<{ place: number; percent: number }>;
@@ -538,7 +539,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       };
     },
   );
-  /** Запустить турнир: часы уровней и активация заявок. */
+  /** Р—Р°РїСѓСЃС‚РёС‚СЊ С‚СѓСЂРЅРёСЂ: С‡Р°СЃС‹ СѓСЂРѕРІРЅРµР№ Рё Р°РєС‚РёРІР°С†РёСЏ Р·Р°СЏРІРѕРє. */
   app.post(
     '/api/admin/tournaments/:tournamentId/start',
     { preHandler: requireSuperAdmin },
@@ -553,7 +554,14 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (!tournament) {
-        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+        return reply.code(404).send({ error: 'not_found', message: 'РўСѓСЂРЅРёСЂ РЅРµ РЅР°Р№РґРµРЅ' });
+      }
+
+      if (tournament.status === 'running' || tournament.status === 'finished') {
+        return reply.code(409).send({
+          error: 'already_started',
+          message: 'Турнир уже запущен',
+        });
       }
 
       const entryRows = await db
@@ -562,20 +570,20 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .where(eq(tournamentEntries.tournamentId, params.tournamentId));
       const entryCount = Number(entryRows[0]?.value ?? 0);
 
-      if (entryCount === 0) {
+      if (entryCount < 2) {
         return reply.code(409).send({
-          error: 'no_players',
-          message: 'Некого рассаживать: нет записавшихся',
+          error: 'not_enough_players',
+          message: 'Р”Р»СЏ С‚СѓСЂРЅРёСЂР° РЅСѓР¶РЅРѕ РјРёРЅРёРјСѓРј РґРІР° РёРіСЂРѕРєР°',
         });
       }
 
-      // Общий запуск: рассадка, часы, статусы и рассылка столам.
+      // РћР±С‰РёР№ Р·Р°РїСѓСЃРє: СЂР°СЃСЃР°РґРєР°, С‡Р°СЃС‹, СЃС‚Р°С‚СѓСЃС‹ Рё СЂР°СЃСЃС‹Р»РєР° СЃС‚РѕР»Р°Рј.
       const result = await startTournamentNow(db, tournament);
       return { started: true, tables: result.tables.length, level: result.level };
     },
   );
 
-  /** Состояние турнира: уровень, блайнды, остаток времени. */
+  /** РЎРѕСЃС‚РѕСЏРЅРёРµ С‚СѓСЂРЅРёСЂР°: СѓСЂРѕРІРµРЅСЊ, Р±Р»Р°Р№РЅРґС‹, РѕСЃС‚Р°С‚РѕРє РІСЂРµРјРµРЅРё. */
   app.get(
     '/api/tournaments/:tournamentId/state',
     { preHandler: authenticate },
@@ -590,7 +598,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (!tournament) {
-        return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+        return reply.code(404).send({ error: 'not_found', message: 'РўСѓСЂРЅРёСЂ РЅРµ РЅР°Р№РґРµРЅ' });
       }
 
       ensureClock(tournament);
@@ -621,7 +629,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  /** Ре-энтри: вернуться с полным стеком, пока не было перерыва. */
+  /** Р Рµ-СЌРЅС‚СЂРё: РІРµСЂРЅСѓС‚СЊСЃСЏ СЃ РїРѕР»РЅС‹Рј СЃС‚РµРєРѕРј, РїРѕРєР° РЅРµ Р±С‹Р»Рѕ РїРµСЂРµСЂС‹РІР°. */
   app.post(
     '/api/tournaments/:tournamentId/reentry',
     { preHandler: authenticate },
@@ -637,14 +645,15 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (!tournament || tournament.status !== 'running') {
-        return reply.code(409).send({ error: 'not_running', message: 'Турнир не идёт' });
+        return reply.code(409).send({ error: 'not_running', message: 'РўСѓСЂРЅРёСЂ РЅРµ РёРґС‘С‚' });
       }
 
       const level = currentLevel(params.tournamentId);
-      if (!level || level.onBreak || level.level > 6) {
+      const lateUntil = tournament.lateRegUntilLevel > 0 ? tournament.lateRegUntilLevel : 6;
+      if (!level || level.onBreak || level.level > lateUntil) {
         return reply.code(409).send({
           error: 'reentry_closed',
-          message: 'Ре-энтри доступен только до перерыва',
+          message: 'Р Рµ-СЌРЅС‚СЂРё РґРѕСЃС‚СѓРїРµРЅ С‚РѕР»СЊРєРѕ РґРѕ РїРµСЂРµСЂС‹РІР°',
         });
       }
 
@@ -660,13 +669,13 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         .limit(1);
 
       if (!entry) {
-        return reply.code(404).send({ error: 'not_registered', message: 'Заявки нет' });
+        return reply.code(404).send({ error: 'not_registered', message: 'Р—Р°СЏРІРєРё РЅРµС‚' });
       }
       if (entry.status === 'playing' || entry.status === 'paid') {
-        return reply.code(409).send({ error: 'still_playing', message: 'Вы ещё в игре' });
+        return reply.code(409).send({ error: 'still_playing', message: 'Р’С‹ РµС‰С‘ РІ РёРіСЂРµ' });
       }
       if (entry.reentries >= tournament.rebuysAllowed) {
-        return reply.code(409).send({ error: 'reentry_limit', message: 'Ре-энтри закончились' });
+        return reply.code(409).send({ error: 'reentry_limit', message: 'Р Рµ-СЌРЅС‚СЂРё Р·Р°РєРѕРЅС‡РёР»РёСЃСЊ' });
       }
 
       try {
@@ -674,12 +683,12 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
           userId: user.id,
           amount: tournament.buyin,
           reason: 'tournament_entry',
-          note: `ре-энтри в турнире «${tournament.name}»`,
+          note: `СЂРµ-СЌРЅС‚СЂРё РІ С‚СѓСЂРЅРёСЂРµ В«${tournament.name}В»`,
         });
       } catch {
         return reply.code(402).send({
           error: 'insufficient_funds',
-          message: 'Недостаточно фишек для ре-энтри',
+          message: 'РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ С„РёС€РµРє РґР»СЏ СЂРµ-СЌРЅС‚СЂРё',
         });
       }
 
@@ -762,8 +771,8 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /**
-   * Правка турнира. Причина обязательна и попадает в аудит.
-   * Условия игры меняет только супер-админ, дату и видимость — любой админ.
+   * РџСЂР°РІРєР° С‚СѓСЂРЅРёСЂР°. РџСЂРёС‡РёРЅР° РѕР±СЏР·Р°С‚РµР»СЊРЅР° Рё РїРѕРїР°РґР°РµС‚ РІ Р°СѓРґРёС‚.
+   * РЈСЃР»РѕРІРёСЏ РёРіСЂС‹ РјРµРЅСЏРµС‚ С‚РѕР»СЊРєРѕ СЃСѓРїРµСЂ-Р°РґРјРёРЅ, РґР°С‚Сѓ Рё РІРёРґРёРјРѕСЃС‚СЊ вЂ” Р»СЋР±РѕР№ Р°РґРјРёРЅ.
    */
   app.patch('/api/admin/tournaments/:tournamentId', { preHandler: requireSuperAdmin }, async (request, reply) => {
     const params = parseBody(Params, request.params);
@@ -775,7 +784,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
     if (conditionChanges.length > 0 && user.role !== 'super_admin') {
       return reply.code(403).send({
         error: 'forbidden',
-        message: 'Условия турнира меняет только супер-админ',
+        message: 'РЈСЃР»РѕРІРёСЏ С‚СѓСЂРЅРёСЂР° РјРµРЅСЏРµС‚ С‚РѕР»СЊРєРѕ СЃСѓРїРµСЂ-Р°РґРјРёРЅ',
       });
     }
 
@@ -786,7 +795,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
       .limit(1);
 
     if (!existing) {
-      return reply.code(404).send({ error: 'not_found', message: 'Турнир не найден' });
+      return reply.code(404).send({ error: 'not_found', message: 'РўСѓСЂРЅРёСЂ РЅРµ РЅР°Р№РґРµРЅ' });
     }
 
     const patch: Record<string, unknown> = {};
@@ -821,7 +830,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
 
     return { id: params.tournamentId, updated: Object.keys(patch) };
   });
-  /** Список турниров для админки, включая черновики. */
+  /** РЎРїРёСЃРѕРє С‚СѓСЂРЅРёСЂРѕРІ РґР»СЏ Р°РґРјРёРЅРєРё, РІРєР»СЋС‡Р°СЏ С‡РµСЂРЅРѕРІРёРєРё. */
   app.get('/api/admin/tournaments', { preHandler: requireSuperAdmin }, async () => {
     const db = await getDb();
 
@@ -844,7 +853,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
         return { tournaments: rows };
   });
 
-  /** Переключить статус: анонс, открытая регистрация, идёт, завершён. */
+  /** РџРµСЂРµРєР»СЋС‡РёС‚СЊ СЃС‚Р°С‚СѓСЃ: Р°РЅРѕРЅСЃ, РѕС‚РєСЂС‹С‚Р°СЏ СЂРµРіРёСЃС‚СЂР°С†РёСЏ, РёРґС‘С‚, Р·Р°РІРµСЂС€С‘РЅ. */
   app.patch(
     '/api/admin/tournaments/:tournamentId/status',
     { preHandler: requireSuperAdmin },
@@ -873,7 +882,7 @@ export async function tournamentRoutes(app: FastifyInstance): Promise<void> {
   );
 }
 
-/** Сколько участников уже записалось (для админки и лобби). */
+/** РЎРєРѕР»СЊРєРѕ СѓС‡Р°СЃС‚РЅРёРєРѕРІ СѓР¶Рµ Р·Р°РїРёСЃР°Р»РѕСЃСЊ (РґР»СЏ Р°РґРјРёРЅРєРё Рё Р»РѕР±Р±Рё). */
 export async function countEntries(tournamentId: string): Promise<number> {
   const db = await getDb();
   const [row] = await db
@@ -883,7 +892,7 @@ export async function countEntries(tournamentId: string): Promise<number> {
   return Number(row?.value ?? 0);
 }
 
-/** Ближайший анонсированный турнир, если он есть. */
+/** Р‘Р»РёР¶Р°Р№С€РёР№ Р°РЅРѕРЅСЃРёСЂРѕРІР°РЅРЅС‹Р№ С‚СѓСЂРЅРёСЂ, РµСЃР»Рё РѕРЅ РµСЃС‚СЊ. */
 export async function nextTournament(): Promise<{ name: string; startsAt: Date | null } | null> {
   const db = await getDb();
   const [row] = await db

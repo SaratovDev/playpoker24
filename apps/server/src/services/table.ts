@@ -23,7 +23,7 @@ import type {
 } from '@club/engine';
 import { RAKE_CAP_BB, computeRake } from '@club/shared';
 import { currentLevel } from './tournament-clock';
-import { finishTournamentIfOver } from './tournament-lifecycle';
+import { eliminatePlayers, finishTournamentIfOver } from './tournament-lifecycle';
 import { awardActivityTickets } from './tickets';
 import { awardAchievements } from './achievements';
 import { getDb, type Db } from '../db/client';
@@ -1092,8 +1092,12 @@ export class TableRuntime {
     const payouts = snapshot.hand.payouts?.entries ?? [];
     const pot = payouts.reduce((sum, entry) => sum + entry.amount, 0);
     const sawFlop = Boolean(snapshot.cards.community.flop);
-    // За ИИ-столом рейка нет: фишки фейковые и не уходят в экономику клуба.
-    const rake = this.table.isBotTable ? 0 : computeRake(pot, this.table.bigBlind, sawFlop);
+    // Рейк берём только в кэше: в турнире он уже удержан из призового фонда,
+    // иначе фишки за столом перестают сходиться.
+    const rake =
+      this.table.isBotTable || this.table.kind === 'tournament'
+        ? 0
+        : computeRake(pot, this.table.bigBlind, sawFlop);
 
     // Кто вскрылся: движок перечисляет оценённые руки на шоудауне.
     const showdownIds = new Set(
@@ -1153,7 +1157,7 @@ export class TableRuntime {
       .where(eq(hands.id, handId));
 
     // Журнал рейка: фиксируем каждую раздачу, даже если рейк нулевой.
-    if (!this.table.isBotTable) {
+    if (!this.table.isBotTable && this.table.kind !== 'tournament') {
     const cap = RAKE_CAP_BB * this.table.bigBlind;
     await db
       .insert(rakeEntries)
@@ -1256,34 +1260,19 @@ export class TableRuntime {
 
     // Турнир: выбывшие получают место и выходят из игры.
     if (this.table.kind === 'tournament' && this.table.tournamentId) {
-      const alive = await db
-        .select({ userId: tournamentEntries.userId, status: tournamentEntries.status })
-        .from(tournamentEntries)
-        .where(
-          inArray(tournamentEntries.status, ['registered', 'playing']),
+      const busted = this.players.filter((player) => !player.isBot && player.stack === 0);
+
+      if (busted.length > 0) {
+        await eliminatePlayers(
+          db,
+          this.table.tournamentId,
+          busted.map((player) => player.userId),
         );
 
-      const busted = this.players.filter((player) => !player.isBot && player.stack === 0);
-      for (const player of busted) {
-        const aliveAfter = alive.filter((row) => row.userId !== player.userId).length;
-        await db
-          .update(tournamentEntries)
-          .set({
-            status: 'eliminated',
-            place: aliveAfter + 1,
-            eliminatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(tournamentEntries.tournamentId, this.table.tournamentId),
-              eq(tournamentEntries.userId, player.userId),
-            ),
-          );
-      }
-
-      // Выбывшие освобождают место: стол не должен держать пустые места.
-      for (const player of busted) {
-        await this.removeSeat(db, player.userId);
+        // Выбывшие освобождают место: стол не должен держать пустые места.
+        for (const player of busted) {
+          await this.removeSeat(db, player.userId);
+        }
       }
 
       // Остался один игрок — турнир закончен: места и призы.
