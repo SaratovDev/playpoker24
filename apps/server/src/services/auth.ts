@@ -250,22 +250,32 @@ export async function loginUser(input: LoginInput): Promise<AuthResult> {
     throw forbidden('Аккаунт заблокирован администратором клуба');
   }
 
+  // Просроченная блокировка сбрасывается: иначе один неверный пароль раз
+  // в 15 минут продлевает её бесконечно (DoS на чужой аккаунт).
+  if (user.lockedUntil && user.lockedUntil.getTime() <= now.getTime()) {
+    await db
+      .update(users)
+      .set({ failedLoginAttempts: 0, lockedUntil: null, updatedAt: now })
+      .where(eq(users.id, user.id));
+  }
+
   const ok = await verifyPassword(input.password, user.passwordHash);
 
   if (!ok) {
-    const attempts = user.failedLoginAttempts + 1;
-    const shouldLock = attempts >= MAX_FAILED_ATTEMPTS;
-
-    await db
+    // Атомарный инкремент: параллельные попытки не должны видеть один и тот же
+    // старый счётчик и обходить порог блокировки.
+    const failedRows = await db
       .update(users)
       .set({
-        failedLoginAttempts: attempts,
-        lockedUntil: shouldLock
-          ? new Date(now.getTime() + LOCK_MINUTES * 60_000)
-          : null,
+        failedLoginAttempts: sql`${users.failedLoginAttempts} + 1`,
+        lockedUntil: sql`case when ${users.failedLoginAttempts} + 1 >= ${MAX_FAILED_ATTEMPTS} then ${new Date(now.getTime() + LOCK_MINUTES * 60_000)}::timestamptz else null end`,
         updatedAt: now,
       })
-      .where(eq(users.id, user.id));
+      .where(eq(users.id, user.id))
+      .returning({ failedLoginAttempts: users.failedLoginAttempts });
+
+    const attempts = Number(failedRows[0]?.failedLoginAttempts ?? 1);
+    const shouldLock = attempts >= MAX_FAILED_ATTEMPTS;
 
     await writeAudit(db, {
       actorId: user.id,

@@ -35,6 +35,7 @@ function originAllowed(origin: string | undefined): boolean {
 
 const ACTION_WINDOW_MS = 5_000;
 const ACTIONS_PER_WINDOW = 12;
+const MAX_SUBSCRIPTIONS_PER_SOCKET = 20;
 
 let io: Server | undefined;
 let turnMs = 30_000;
@@ -686,14 +687,24 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
         return;
       }
 
+      if (!consumeActionBudget(socket)) {
+        ack?.({ ok: false, error: 'rate_limited', message: 'Слишком часто' });
+        return;
+      }
+
       const tableId = typeof payload?.tableId === 'string' ? payload.tableId : '';
       if (!tableId) {
         ack?.({ ok: false, error: 'bad_table' });
         return;
       }
 
-      await socket.join(roomOf(tableId));
       const tables = subscriptions.get(socket.id) ?? new Set<string>();
+      if (!tables.has(tableId) && tables.size >= MAX_SUBSCRIPTIONS_PER_SOCKET) {
+        ack?.({ ok: false, error: 'too_many_tables' });
+        return;
+      }
+
+      await socket.join(roomOf(tableId));
       tables.add(tableId);
       subscriptions.set(socket.id, tables);
 

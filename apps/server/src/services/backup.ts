@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import path from 'node:path';
@@ -161,7 +161,8 @@ export async function createBackup(options: {
 
   const source = await collectStats(db);
   const dir = backupDir();
-  await mkdir(dir, { recursive: true });
+  // Каталог и файлы копий — только владельцу: внутри пароли, сессии и балансы.
+  await mkdir(dir, { recursive: true, mode: 0o700 });
 
   const createdAt = new Date();
   const name = `club-${timestamp(createdAt)}.${driver.kind === 'pglite' ? 'tgz' : 'dump'}`;
@@ -170,7 +171,7 @@ export async function createBackup(options: {
   if (driver.kind === 'pglite') {
     const dump = await driver.client.dumpDataDir('gzip');
     const bytes = Buffer.from(await (dump as Blob).arrayBuffer());
-    const stream = createWriteStream(file);
+    const stream = createWriteStream(file, { mode: 0o600 });
     stream.end(bytes);
     await once(stream, 'finish');
   } else {
@@ -183,6 +184,9 @@ export async function createBackup(options: {
       config.DATABASE_URL,
     ]);
   }
+
+  // pg_dump создаёт файл сам; выставляем права после него.
+  await chmod(file, 0o600).catch(() => undefined);
 
   const { size } = await stat(file);
   const verification = await verifyBackup(file, source, driver.kind);
@@ -197,9 +201,10 @@ export async function createBackup(options: {
   const mirror = mirrorDir();
   let mirrorFile: string | null = null;
   if (mirror && mirror !== dir) {
-    await mkdir(mirror, { recursive: true });
+    await mkdir(mirror, { recursive: true, mode: 0o700 });
     mirrorFile = path.join(mirror, name);
     await copyFile(file, mirrorFile);
+    await chmod(mirrorFile, 0o600).catch(() => undefined);
     await pruneBackups(keep, mirror);
   }
 

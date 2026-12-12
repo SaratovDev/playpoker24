@@ -30,7 +30,9 @@ export async function buildApp(): Promise<FastifyInstance> {
         : {
             level: isProduction ? 'info' : 'debug',
           },
-    trustProxy: true,
+    // Доверяем X-Forwarded-* только локальному прокси (Caddy/nginx).
+    // Иначе клиент подставляет свой IP и обходит rate-limit.
+    trustProxy: ['127.0.0.1', '::1'],
   });
 
   /**

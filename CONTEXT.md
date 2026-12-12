@@ -801,3 +801,11 @@ unhandledRejection, документация `docs/RELIABILITY.md`. Тест
 перед каждым socket-событием, logout/блокировка отключают сокеты
 (`disconnectRealtimeToken/User`), плюс свип раз в минуту. Тест
 `test-realtime-security.ts` — 9 проверок; турнирный тест — 42; всего 206.
+**Security medium fixes.** Закрыты medium из аудита: trustProxy ограничен
+loopback + nginx перезаписывает X-Forwarded-For; sit/rebuy/sit-out запрещены
+на турнирных столах (стек нельзя обналичить/заморозить); выплата турнира
+забирается атомарным UPDATE и защищена уникальным индексом призов; удаление
+игрока сохраняет его проводки другим игрокам (admin_id → NULL); лимит логина
+атомарный, просроченная блокировка сбрасывается; table:subscribe получил
+бюджет и кап 20 подписок; бэкапы 0600/0700 и UMask=0077 в systemd.
+Тест `test-security.ts` — 10 проверок; realtime — 10; турниры — 44; всего 219.

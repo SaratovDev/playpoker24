@@ -19,6 +19,8 @@ ExecStart=/usr/bin/env pnpm --filter @club/server start
 
 Restart=always
 RestartSec=5
+# Файлы сервиса (включая копии БД) создаются только для владельца.
+UMask=0077
 # Останавливать плавно: сервер успеет дописать раздачу и снять замок.
 KillSignal=SIGTERM
 TimeoutStopSec=20

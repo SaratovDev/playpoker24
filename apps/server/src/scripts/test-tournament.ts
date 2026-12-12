@@ -179,6 +179,22 @@ async function main(): Promise<void> {
     const leaveWallet = await getWallet(db, players[0]!.id);
     check('выход не вернул турнирный стек', leaveWallet.balance === 4_900, `баланс ${leaveWallet.balance}`);
 
+    const sitOutTournament = await app.inject({
+      method: 'POST',
+      url: `/api/tables/${tables[0]!.id}/sit-out`,
+      cookies: cookies.a,
+      payload: { sittingOut: true },
+    });
+    check('sit-out в турнире запрещён', sitOutTournament.statusCode === 409, `HTTP ${sitOutTournament.statusCode}`);
+
+    const outsiderSit = await app.inject({
+      method: 'POST',
+      url: `/api/tables/${tables[0]!.id}/sit`,
+      cookies: cookies.c,
+      payload: { amount: 1_000 },
+    });
+    check('без заявки за турнирный стол нельзя', outsiderSit.statusCode === 409, `HTTP ${outsiderSit.statusCode}`);
+
     // 5. Регистрация после старта закрыта.
     const late = await app.inject({
       method: 'POST',

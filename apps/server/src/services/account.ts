@@ -44,16 +44,19 @@ export async function deletePlayer(
   await db.execute(sql`alter table ledger_entries disable trigger ledger_entries_append_only`);
   await db.execute(sql`alter table audit_log disable trigger audit_log_append_only`);
   try {
-    await db.execute(
-      sql`delete from ledger_entries where user_id = ${userId} or admin_id = ${userId}`,
-    );
-    await db.execute(sql`delete from audit_log where actor_id = ${userId}`);
+    // Удаляем только проводки самого игрока. Проводки, которые он сделал
+    // другим игрокам, не трогаем: иначе ломается их инвариант balance=ledger.
+    await db.execute(sql`delete from ledger_entries where user_id = ${userId}`);
+    await db.execute(sql`update ledger_entries set admin_id = null where admin_id = ${userId}`);
+    await db.execute(sql`update audit_log set actor_id = null where actor_id = ${userId}`);
+
+    // Пользователь удаляется при выключенных триггерах: FK обнуляет только
+    // ссылки, а не удаляет чужие записи.
+    await db.execute(sql`delete from users where id = ${userId}`);
   } finally {
     await db.execute(sql`alter table ledger_entries enable trigger ledger_entries_append_only`);
     await db.execute(sql`alter table audit_log enable trigger audit_log_append_only`);
   }
-
-  await db.execute(sql`delete from users where id = ${userId}`);
 
   await writeAudit(db, {
     actorId: adminId,

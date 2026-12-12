@@ -119,6 +119,17 @@ async function main(): Promise<void> {
     const subscribed = await emitAck(good, 'table:subscribe', { tableId: table.id });
     check('подписка на стол работает', subscribed.ok === true, JSON.stringify(subscribed));
 
+    // 3b. Подписки ограничены тем же бюджетом, что и действия.
+    let subscribeLimited = false;
+    for (let index = 0; index < 12; index += 1) {
+      const reply = await emitAck(good, 'table:subscribe', { tableId: table.id });
+      if (reply.error === 'rate_limited') {
+        subscribeLimited = true;
+        break;
+      }
+    }
+    check('подписки ограничены бюджетом', subscribeLimited);
+
     // 4. Сессия отозвана — событие больше не проходит, сокет закрыт.
     await logoutSession(token, '127.0.0.1');
     const denied = await emitAck(good, 'table:subscribe', { tableId: table.id });

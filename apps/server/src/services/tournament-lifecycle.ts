@@ -266,6 +266,15 @@ export async function finishTournamentIfOver(
   // Турнир окончен, когда в игре остался один игрок (или ни одного).
   if (alive.length > 1) return null;
 
+  // Атомарно забираем завершение: два стола не могут выплатить пул дважды.
+  const claim = await db
+    .update(tournaments)
+    .set({ status: 'finished' })
+    .where(and(eq(tournaments.id, tournamentId), eq(tournaments.status, 'running')))
+    .returning({ id: tournaments.id });
+
+  if (claim.length === 0) return null;
+
   const winner = alive[0];
   if (winner) {
     await db
@@ -308,16 +317,13 @@ export async function finishTournamentIfOver(
         amount: prize,
         reason: 'tournament_prize',
         note: `приз за ${place} место · «${tournament.name}»`,
+        refType: 'tournament',
+        refId: tournamentId,
       });
     }
 
     places.push({ userId: entry.userId, place, prize });
   }
-
-  await db
-    .update(tournaments)
-    .set({ status: 'finished' })
-    .where(eq(tournaments.id, tournamentId));
 
   stopClock(tournamentId);
 

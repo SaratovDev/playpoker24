@@ -586,6 +586,11 @@ export class TableRuntime {
    * Вернуться можно в любой момент — участие возобновится со следующей руки.
    */
   async setSittingOut(db: Db, userId: string, sittingOut: boolean): Promise<void> {
+    if (this.table.kind === 'tournament' && sittingOut) {
+      // Иначе стек не постит блайнды и турнир не может закончиться.
+      throw conflict('tournament_sitting_out', 'В турнире нельзя сидеть вне игры');
+    }
+
     const player = this.playerOf(userId);
     if (!player) throw new Error('вы не сидите за этим столом');
 
