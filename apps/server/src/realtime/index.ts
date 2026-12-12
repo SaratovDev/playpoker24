@@ -21,6 +21,18 @@ import { ACHIEVEMENTS } from '../services/achievements';
  *  - обрыв связи не останавливает стол — за это отвечает серверный таймер хода.
  */
 
+const ALLOWED_ORIGINS = new Set([config.WEB_ORIGIN.replace(/\/$/, '')]);
+
+/**
+ * Браузер всегда присылает Origin. Не пускаем чужой origin, иначе страница
+ * на соседнем поддомене откроет сокет с cookie жертвы (CSWSH).
+ * Клиенты без Origin (нативные, curl) не имеют ambient-cookie вектора.
+ */
+function originAllowed(origin: string | undefined): boolean {
+  if (!origin) return true;
+  return ALLOWED_ORIGINS.has(origin.replace(/\/$/, ''));
+}
+
 const ACTION_WINDOW_MS = 5_000;
 const ACTIONS_PER_WINDOW = 12;
 
@@ -82,6 +94,20 @@ const subscriptions = new Map<string, Set<string>>();
 
 function roomOf(tableId: string): string {
   return `table:${tableId}`;
+}
+
+/**
+ * Перепроверяет сессию перед каждым событием: logout и блокировка должны
+ * действовать и на уже открытый сокет, а не только на HTTP.
+ */
+async function requireSocketUser(socket: Socket): Promise<PublicUser | null> {
+  const token = (socket.data as { token?: string }).token;
+  const user = token ? await resolveSession(token) : null;
+  if (!user) {
+    return null;
+  }
+  (socket.data as { user?: PublicUser }).user = user;
+  return user;
 }
 
 function userOf(socket: Socket): PublicUser | undefined {
@@ -577,6 +603,22 @@ export interface RealtimeHandle {
   close: () => Promise<void>;
 }
 
+/** Немедленно отключает сокеты конкретной сессии (logout). */
+export function disconnectRealtimeToken(token: string): void {
+  if (!io) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if ((socket.data as { token?: string }).token === token) socket.disconnect(true);
+  }
+}
+
+/** Немедленно отключает все сокеты пользователя (блокировка). */
+export function disconnectRealtimeUser(userId: string): void {
+  if (!io) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if ((socket.data as { user?: PublicUser }).user?.id === userId) socket.disconnect(true);
+  }
+}
+
 export function attachRealtime(app: FastifyInstance): RealtimeHandle {
   const server = new Server(app.server, {
     path: '/socket.io',
@@ -593,18 +635,41 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
 
   server.use(async (socket, next) => {
     try {
+      if (!originAllowed(socket.request.headers.origin)) {
+        next(new Error('forbidden_origin'));
+        return;
+      }
+
       const token = readCookie(socket.request.headers.cookie, SESSION_COOKIE);
       const user = token ? await resolveSession(token) : null;
-      if (!user) {
+      if (!user || !token) {
         next(new Error('unauthorized'));
         return;
       }
       (socket.data as { user?: PublicUser }).user = user;
+      (socket.data as { token?: string }).token = token;
       next();
     } catch {
       next(new Error('unauthorized'));
     }
   });
+
+  // Даже если клиент молчит, отозванная сессия не должна висеть вечно.
+  const sessionSweep = setInterval(() => {
+    for (const socket of server.sockets.sockets.values()) {
+      const token = (socket.data as { token?: string }).token;
+      if (!token) {
+        socket.disconnect(true);
+        continue;
+      }
+      void resolveSession(token)
+        .then((user) => {
+          if (!user) socket.disconnect(true);
+        })
+        .catch(() => socket.disconnect(true));
+    }
+  }, 60_000);
+  sessionSweep.unref?.();
 
   server.on('connection', (socket) => {
     const user = userOf(socket);
@@ -614,6 +679,13 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
     }
 
     socket.on('table:subscribe', async (payload, ack) => {
+      const current = await requireSocketUser(socket);
+      if (!current) {
+        ack?.({ ok: false, error: 'unauthorized' });
+        socket.disconnect(true);
+        return;
+      }
+
       const tableId = typeof payload?.tableId === 'string' ? payload.tableId : '';
       if (!tableId) {
         ack?.({ ok: false, error: 'bad_table' });
@@ -641,6 +713,11 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
     });
 
     socket.on('table:leave', async (payload) => {
+      if (!(await requireSocketUser(socket))) {
+        socket.disconnect(true);
+        return;
+      }
+
       const tableId = typeof payload?.tableId === 'string' ? payload.tableId : '';
       if (!tableId) return;
       subscriptions.get(socket.id)?.delete(tableId);
@@ -649,6 +726,13 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
     });
 
     socket.on('table:action', async (payload, ack) => {
+      const current = await requireSocketUser(socket);
+      if (!current) {
+        ack?.({ ok: false, error: 'unauthorized' });
+        socket.disconnect(true);
+        return;
+      }
+
       if (!consumeActionBudget(socket)) {
         ack?.({ ok: false, error: 'rate_limited', message: 'Слишком часто' });
         return;
@@ -663,9 +747,9 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
 
       try {
         const runtime = await getTableRuntime(tableId);
-        const view = runtime.viewFor(user.id);
+        const view = runtime.viewFor(current.id);
 
-        if (view.actor !== user.id) {
+        if (view.actor !== current.id) {
           ack?.({ ok: false, error: 'not_your_turn', actor: view.actor ?? null });
           return;
         }
@@ -678,14 +762,14 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
         if (
           typeof expected === 'number' &&
           expected !== runtime.snapshotVersion &&
-          view.actor !== user.id
+          view.actor !== current.id
         ) {
           ack?.({ ok: false, error: 'stale_state', version: runtime.snapshotVersion });
           return;
         }
 
         const db = await getDb();
-        const result = await runtime.act(db, user.id, action);
+        const result = await runtime.act(db, current.id, action);
         await broadcastTable(tableId);
         ack?.({ ok: true, stage: result.stage, finished: result.finished });
       } catch (error) {
@@ -720,6 +804,7 @@ export function attachRealtime(app: FastifyInstance): RealtimeHandle {
       botTimers.clear();
       for (const handle of botWatchdogs.values()) clearTimeout(handle);
       botWatchdogs.clear();
+      clearInterval(sessionSweep);
       await server.close();
       io = undefined;
     },

@@ -17,6 +17,7 @@ import { parseBody } from '../http/validation';
 import { writeAudit } from '../services/audit';
 import { deletePlayer } from '../services/account';
 import { listBackups, runBackupCycle } from '../services/backup';
+import { disconnectRealtimeUser } from '../realtime';
 import { createInvites, listInvites } from '../services/invites';
 import { setRegistrationMode } from '../services/settings';
 import {
@@ -544,6 +545,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       .update(users)
       .set({ status: body.status, updatedAt: new Date() })
       .where(eq(users.id, params.userId));
+
+    // Блокировка должна закрыть и открытые websocket-сессии.
+    if (body.status === 'blocked') disconnectRealtimeUser(params.userId);
 
     await writeAudit(db, {
       actorId: user.id,

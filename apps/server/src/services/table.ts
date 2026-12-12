@@ -370,6 +370,11 @@ export class TableRuntime {
    */
   async sit(db: Db, userId: string, amount: number, wantedSeat?: number): Promise<SeatedPlayer> {
     if (this.table.status !== 'open') throw conflict('table_closed', 'Стол закрыт');
+    // Турнирные места создаёт только турнирный слой: иначе игрок
+    // попадает за стол без заявки и может обналичить стек через выход.
+    if (this.table.kind === 'tournament') {
+      throw conflict('tournament_table', 'За турнирный стол садятся через регистрацию');
+    }
     if (this.playerOf(userId)) throw conflict('already_seated', 'Вы уже за этим столом');
 
     if (wantedSeat !== undefined) {
@@ -530,6 +535,9 @@ export class TableRuntime {
   }
 
   async rebuy(db: Db, userId: string, amount: number): Promise<SeatedPlayer> {
+    if (this.table.kind === 'tournament') {
+      throw conflict('tournament_table', 'Докупать стек в турнире нельзя');
+    }
     const player = this.playerOf(userId);
     if (!player) throw notFound('Вы не за этим столом');
     if (this.isHandInProgress) {
@@ -623,6 +631,9 @@ export class TableRuntime {
     return { removed, refunded };
   }
   async requestLeave(db: Db, userId: string): Promise<{ immediate: boolean }> {
+    if (this.table.kind === 'tournament') {
+      throw conflict('tournament_running', 'Из идущего турнира выйти нельзя');
+    }
     const player = this.playerOf(userId);
     if (!player) return { immediate: true };
 
@@ -648,6 +659,12 @@ export class TableRuntime {
   private async flushLeavingPlayers(db: Db): Promise<void> {
     for (const player of [...this.players]) {
       if (player.status !== 'leaving') continue;
+      // В турнире стек не возвращается в кошелёк: игрок либо играет
+      // дальше, либо выбывает через блайнды и проигрыш раздачи.
+      if (this.table.kind === 'tournament') {
+        player.status = 'occupied';
+        continue;
+      }
 
       await this.removeSeat(db, player.userId);
 

@@ -170,6 +170,15 @@ async function main(): Promise<void> {
       .where(eq(pokerTables.tournamentId, tournamentId));
     check('стол создан', tables.length === 1, `столов: ${tables.length}`);
 
+    const leaveTournament = await app.inject({
+      method: 'POST',
+      url: `/api/tables/${tables[0]!.id}/leave`,
+      cookies: cookies.a,
+    });
+    check('из турнира нельзя выйти', leaveTournament.statusCode === 409, `HTTP ${leaveTournament.statusCode}`);
+    const leaveWallet = await getWallet(db, players[0]!.id);
+    check('выход не вернул турнирный стек', leaveWallet.balance === 4_900, `баланс ${leaveWallet.balance}`);
+
     // 5. Регистрация после старта закрыта.
     const late = await app.inject({
       method: 'POST',

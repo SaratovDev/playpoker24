@@ -13,6 +13,7 @@ import { NICKNAME_SCHEMA, parseBody } from '../http/validation';
 import { unauthorized } from '../lib/errors';
 import { CONSENT_VERSION, loginUser, logoutSession, registerUser } from '../services/auth';
 import { getRegistrationMode } from '../services/settings';
+import { disconnectRealtimeToken } from '../realtime';
 
 const Nickname = z
   .string()
@@ -94,6 +95,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!token) throw unauthorized();
 
       await logoutSession(token, request.ip);
+      // Открытый сокет не должен пережить logout.
+      disconnectRealtimeToken(token);
       clearSessionCookie(reply);
       return reply.code(204).send();
     },

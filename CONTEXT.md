@@ -793,3 +793,11 @@ URL. Проверено: админ создаёт инвайт (201), выда�
 монитор целостности раз в минуту, обработчики uncaughtException/
 unhandledRejection, документация `docs/RELIABILITY.md`. Тест
 `test-reliability.ts` — 10 проверок; всего 195.
+
+**Security high fixes.** Закрыты три high из аудита:
+1) турнирный стек больше нельзя обналичить через выход/докупку — `requestLeave`,
+`sit`, `rebuy` и `flushLeavingPlayers` получили турнирные guard'ы; 2) websocket
+проверяет Origin в handshake (`forbidden_origin`); 3) сессия перепроверяется
+перед каждым socket-событием, logout/блокировка отключают сокеты
+(`disconnectRealtimeToken/User`), плюс свип раз в минуту. Тест
+`test-realtime-security.ts` — 9 проверок; турнирный тест — 42; всего 206.

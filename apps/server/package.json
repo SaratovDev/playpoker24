@@ -36,7 +36,8 @@
     "test:arena": "tsx src/scripts/test-arena.ts",
     "test:shop": "tsx src/scripts/test-shop-statuses.ts",
     "test:tournament": "tsx src/scripts/test-tournament.ts",
-    "test:reliability": "tsx src/scripts/test-reliability.ts"
+    "test:reliability": "tsx src/scripts/test-reliability.ts",
+    "test:realtime-security": "tsx src/scripts/test-realtime-security.ts"
   },
   "dependencies": {
     "@club/engine": "workspace:*",
